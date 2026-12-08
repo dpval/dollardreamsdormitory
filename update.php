@@ -226,6 +226,9 @@ function update_confirm($conn, $id) {
         if ($message === '' || mb_strlen($message) > 450) {
             exit('The message must be 1 to 450 letters long.');
         }
+        if (!sms_by_phone() && stripos($message, 'test') === 0) {
+            exit('Please do not start the message with "Test". The SMS service ignores those texts.');
+        }
         if (!sms_ready()) {
             exit('Sending from the website is not set up yet.');
         }

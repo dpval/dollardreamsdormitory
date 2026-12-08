@@ -15,7 +15,12 @@ return [
     'mail_from'      => 'Dollar Dreams Dormitory <onboarding@resend.dev>',
     'notify_emails'  => ['you@example.com'],
 
-    // Texts to guests (Bookings -> Send), through semaphore.co. Empty key = you send them from your own phone.
+    // Texts to guests (Bookings -> Send). Fill in A or B. Both empty = you send them by hand from your messages app.
+    // A. From your own SIM: an Android phone with the app from sms-gate.app, Cloud Server on.
+    'sms_phone_user' => '',
+    'sms_phone_pass' => '',
+    'sms_phone_sim'  => 0,    // phone with two SIMs: 1 or 2
+    // B. Through semaphore.co
     'sms_api_key' => '',
-    'sms_sender'  => '',   // your approved sender name, or empty
+    'sms_sender'  => '',   // empty = the default sender name on your Semaphore account (you need one approved)
 ];

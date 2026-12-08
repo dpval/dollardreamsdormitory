@@ -205,7 +205,7 @@ tr.booking-row:target td, tr.booking-row.is-target td { background: #e6efe2; }
   <p class="meta"><?= $sms ? 'The website texts this to the guest.' : 'Open it in your phone\'s messages app, or copy it. Then mark it as sent.' ?></p>
   <div class="foot">
     <?php if ($sms): ?>
-      <button type="button" class="btn primary" onclick="sendConfirm('sms', this)">Send text</button>
+      <button type="button" class="btn primary" onclick="this.textContent = 'Sending…'; sendConfirm('sms', this)">Send text</button>
     <?php else: ?>
       <a class="btn primary" id="sendOpen" href="#">Open messages</a>
       <button type="button" class="btn" id="sendCopy">Copy</button>
@@ -354,8 +354,8 @@ function sendConfirm(how, btn) {
   btn.disabled = true;
   post('update.php', { type: 'confirm', id: sendId, how: how, message: sendText.value }).then(res => {
     if (res === 'success') { location.hash = 'booking-' + sendId; location.reload(); }
-    else { alert(res); btn.disabled = false; }
-  }).catch(() => { alert('Network error. Check whether the text arrived before sending it again.'); btn.disabled = false; });
+    else { alert(res); btn.disabled = false; if (how === 'sms') btn.textContent = 'Send text'; }
+  }).catch(() => { if (how === 'sms') btn.textContent = 'Send text'; alert('Network error. Check whether the text arrived before sending it again.'); btn.disabled = false; });
 }
 
 function deleteBooking(id) {

@@ -249,17 +249,83 @@ function confirm_message($b) {
     return "Hi $first, your Dollar Dreams reservation is confirmed. " . room_label($b) . ', '
         . date('j M', strtotime($b['calc']['move_in'])) . ' to ' . date('j M Y', strtotime($b['calc']['move_out']))
         . '. Reservation fee received: PHP ' . number_format((float)$b['reservation_fee'])
-        . '. Address: 1655 Taft Ave, Malate, Manila. Questions? 0993 510 3318';
+        . '. Address: 1655 Taft Ave, Malate, Manila. Questions? 0967 122 2193';
 }
 
 function sms_ready() {
     global $config;
-    return !empty($config['sms_api_key']) && function_exists('curl_init');
+    return (sms_by_phone() || !empty($config['sms_api_key'])) && function_exists('curl_init');
 }
 
-/* Sends one text through Semaphore (semaphore.co). Returns '' or an error message. */
+/* True when texts go out from the dorm's own SIM, through the "SMS Gateway for Android" app (sms-gate.app). */
+function sms_by_phone() {
+    global $config;
+    return !empty($config['sms_phone_user']) && !empty($config['sms_phone_pass']);
+}
+
+/* One call to the phone app's server. Returns [http code, decoded reply]. */
+function phone_api($method, $path, $body = null) {
+    global $config;
+    $ch = curl_init(($config['sms_phone_url'] ?? 'https://api.sms-gate.app/3rdparty/v1') . $path);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CUSTOMREQUEST  => $method,
+        CURLOPT_USERPWD        => $config['sms_phone_user'] . ':' . $config['sms_phone_pass'],
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+        CURLOPT_TIMEOUT        => 10,
+    ]);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+    }
+    $reply = curl_exec($ch);
+    $code  = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return [$code, json_decode((string)$reply, true)];
+}
+
+/* Sends one text from the dorm's phone and waits a few seconds for the phone to pick it up. Returns '' or an error message. */
+function send_sms_by_phone($mobile, $message) {
+    global $config;
+    $body = [
+        'textMessage'  => ['text' => $message],
+        'phoneNumbers' => [preg_replace('/^0/', '+63', $mobile)],
+        'ttl'          => 600,   // seconds; a phone that comes back later does not send an old text
+    ];
+    if (!empty($config['sms_phone_sim'])) {
+        $body['simNumber'] = (int)$config['sms_phone_sim'];
+    }
+    [$code, $data] = phone_api('POST', '/messages', $body);
+    if ($code < 200 || $code >= 300 || empty($data['id'])) {
+        error_log("Phone SMS error $code: " . substr(json_encode($data), 0, 500));
+        return $code === 401 ? 'The text was not sent. The phone app username or password in config.php is not right.'
+                             : 'The text was not sent. The phone app did not accept it. Please try again.';
+    }
+
+    $path  = '/messages/' . rawurlencode($data['id']);
+    $state = $data['state'] ?? 'Pending';
+    for ($i = 0; $i < 8 && in_array($state, ['Pending', 'Processed'], true); $i++) {
+        sleep(2);
+        [$code, $now] = phone_api('GET', $path);
+        if ($code === 200) $state = $now['state'] ?? $state;
+    }
+    if ($state === 'Failed') {
+        return 'The text was not sent. Check the load and signal of the phone with the SMS app.';
+    }
+    if ($state === 'Pending') {   // the phone never picked it up: take it back, so trying again can't send it twice
+        [$code] = phone_api('DELETE', $path);
+        if ($code !== 409) {      // 409 = the phone just took it after all
+            return 'The text was not sent. The phone with the SMS app seems to be off or offline.';
+        }
+    }
+    return '';
+}
+
+/* Sends one text: from the dorm's phone if that is set up, otherwise through Semaphore (semaphore.co). Returns '' or an error message. */
 function send_sms($mobile, $message) {
     global $config;
+    if (sms_by_phone()) {
+        return send_sms_by_phone($mobile, $message);
+    }
     $fields = ['apikey' => $config['sms_api_key'], 'number' => ltrim($mobile, '+'), 'message' => $message];
     if (!empty($config['sms_sender'])) {
         $fields['sendername'] = $config['sms_sender'];
