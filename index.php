@@ -293,7 +293,7 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
     <div class="foot__brand">
       <a class="brand" href="index.php"><?= $mark ?><span>Dollar Dreams</span></a>
       <p>Bedspace, solo and couple rooms by the day, the week or the month, in a high-rise on Taft Avenue.</p>
-      <address><a href="tel:+639935103318">0993 510 3318</a><a href="tel:+639662291677">0966 229 1677</a><span>1655 Taft Avenue, Malate, City of Manila</span></address>
+      <address><a href="tel:+639935103318">0993 510 3318</a><a href="tel:+639671222193">0967 122 2193</a><span>1655 Taft Avenue, Malate, City of Manila</span></address>
     </div>
     <nav aria-label="Rooms"><h3>Rooms</h3><ul><li><a href="book.php?show=bed#units">Bedspace</a></li><li><a href="book.php?show=solo#units">Solo room</a></li><li><a href="book.php?show=couple#units">Couple room</a></li><li><a href="book.php?show=free#units">Available now</a></li></ul></nav>
     <nav aria-label="Visit"><h3>Visit</h3><ul><li><a href="book.php">Book a room</a></li><li><a href="book.php#viewing" data-open-visit>Book a viewing</a></li><li><a href="#location">Location</a></li><li><a href="#how">How booking works</a></li></ul></nav>

@@ -303,7 +303,7 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
   </div>
   <div class="foot__links">
     <a class="link" href="tel:+639935103318">0993 510 3318</a>
-    <a class="link" href="tel:+639662291677">0966 229 1677</a>
+    <a class="link" href="tel:+639671222193">0967 122 2193</a>
     <a class="link" href="index.php">Dollar Dreams home</a>
   </div>
   <p class="foot__imprint">© 2026 Dollar Dreams Dormitory · <a class="link" href="signin.php">Staff sign in</a></p>
