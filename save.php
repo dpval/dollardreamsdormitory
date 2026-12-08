@@ -72,6 +72,9 @@ function save_booking($conn) {
     if (!$ref) {
         exit('Please enter the reference number on your GCash or InstaPay receipt.');
     }
+    if (tracker_ready($conn) && ref_used_by($conn, $ref, 0) !== '') {
+        exit('This reference number was already used for a reservation. If you already sent yours, we have it. If not, please call 0967 122 2193.');
+    }
     if (!$in || !$out) {
         exit('Please choose your move-in and move-out dates.');
     }
@@ -102,7 +105,7 @@ function save_booking($conn) {
 
     /* ---------- Files: checked first, so a rejected booking leaves nothing behind ---------- */
     $idExt  = check_upload('id_upload', 'Government ID', ['jpg', 'png', 'webp', 'pdf'], 5);
-    $payExt = check_upload('payment_proof', 'GCash payment proof', ['jpg', 'png', 'webp', 'pdf'], 5);
+    $payExt = check_upload('payment_proof', 'GCash receipt', ['jpg', 'png', 'webp'], 5);
     foreach ([$idExt, $payExt] as $check) {
         if ($check[0] === '!') {
             exit(substr($check, 1));

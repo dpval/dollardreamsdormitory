@@ -1,6 +1,7 @@
 <?php
 /* Public booking page. Rooms and viewing slots load from load.php; forms post to save.php. */
 require_once __DIR__ . '/functions.php';   // rates only, no database needed to render the page
+header('Cache-Control: no-cache, must-revalidate');   // guests always get the newest form
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -89,6 +90,7 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .form-grid .full { grid-column: 1 / -1; }
 .field-note { margin-top: 0.4rem; font-size: var(--step-small); color: var(--paper-muted); }
+.field-note.is-bad { color: #a3261b; font-weight: 600; }
 .picked-room { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1.5rem; align-items: center; margin-top: 1.25rem; }
 .picked-room > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
 .picked-room .picked { margin-top: 0; }
@@ -311,9 +313,9 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
           </div>
           <div>
             <label class="field-label" for="bProof">GCash receipt</label>
-            <input id="bProof" class="field" type="file" name="payment_proof" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+            <input id="bProof" class="field" type="file" name="payment_proof" accept="image/jpeg,image/png,image/webp" aria-describedby="refNote" required>
           </div>
-          <p class="full field-note">JPG, PNG or PDF, up to 5 MB each.</p>
+          <p class="full field-note">ID: JPG, PNG or PDF. Receipt: a full screenshot where the Ref No. shows. Up to 5 MB each.</p>
           <div class="full">
             <label class="field-label" for="bRef">Reference no. on the receipt</label>
             <input id="bRef" class="field" name="ref_no" autocomplete="off" placeholder="Example: 8048149371521" pattern="[A-Za-z0-9 \-]{6,40}" title="The Ref No. printed on your GCash or InstaPay receipt" aria-describedby="refNote" required>

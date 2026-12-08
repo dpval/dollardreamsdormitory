@@ -68,6 +68,21 @@ select.input.small.input-bed { width: 106px; margin-top: 6px; padding: 0 2px 0 4
 .files [hidden] { display: none; }
 .actions { display: grid; gap: 6px; justify-items: stretch; }
 .sent { color: var(--muted); font-size: var(--fs-small); text-align: center; }
+.check-dialog { width: min(820px, calc(100vw - 32px)); max-height: calc(100vh - 32px); padding: 24px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); }
+.check-dialog::backdrop { background: rgb(21 38 27 / 0.45); }
+.check-dialog h2 { font-size: 18px; font-weight: 600; }
+.check-dialog .cols { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 24px; margin-top: 16px; align-items: start; }
+.check-dialog .pic img { display: block; width: 100%; max-height: 60vh; object-fit: contain; object-position: top; background: var(--raised); border-radius: 6px; }
+.check-dialog dl { display: grid; gap: 12px; }
+.check-dialog dt { color: var(--muted); font-size: var(--fs-small); }
+.check-dialog dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 550; overflow-wrap: anywhere; }
+.check-dialog .real { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rule); }
+.check-dialog .real p { margin-bottom: 12px; }
+.check-dialog .real .input { width: 100%; }
+.check-dialog .foot { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.check-dialog .foot .close { margin-left: auto; }
+.check-dialog [hidden] { display: none; }
+@media (max-width: 700px) { .check-dialog .cols { grid-template-columns: minmax(0, 1fr); } .check-dialog .pic img { max-height: 40vh; } }
 .send-dialog { width: min(480px, calc(100vw - 32px)); padding: 24px; border: 1px solid var(--border); border-radius: 10px; color: var(--text); }
 .send-dialog::backdrop { background: rgb(21 38 27 / 0.45); }
 .send-dialog h2 { font-size: 18px; font-weight: 600; }
@@ -165,7 +180,7 @@ tr.booking-row:target td, tr.booking-row.is-target td { background: #e6efe2; }
     <td class="status-cell"><span class="pill <?= $pillClass ?>"><?= $pillText ?></span></td>
     <td class="files">
       <?php if (!empty($b['id_upload'])): ?><a href="view_file.php?id=<?= $id ?>&amp;type=id" target="_blank" rel="noopener">ID</a><?php endif; ?>
-      <?php if ($hasProof && !empty($b['payment_proof'])): ?><a href="view_file.php?id=<?= $id ?>&amp;type=proof" target="_blank" rel="noopener">Receipt</a><?php endif; ?>
+      <?php if ($hasProof && !empty($b['payment_proof'])): ?><a href="view_file.php?id=<?= $id ?>&amp;type=proof" target="_blank" rel="noopener"<?php if ($tracker && strtolower(pathinfo($b['payment_proof'], PATHINFO_EXTENSION)) !== 'pdf'): ?> onclick="return openReceipt(event, <?= $id ?>)" data-name="<?= e($b['name']) ?>" data-booked="<?= e(substr((string)$b['created_at'], 0, 10)) ?>"<?php endif; ?>>Receipt</a><?php endif; ?>
       <?php if (empty($b['id_upload']) && !($hasProof && !empty($b['payment_proof']))): ?><span class="dash">—</span><?php endif; ?>
       <?php if ($tracker):
           $refOthers = !empty($b['ref_admin']) ? $refCount['r' . $b['ref_admin']] - 1 : 0;
@@ -216,7 +231,33 @@ tr.booking-row:target td, tr.booking-row.is-target td { background: #e6efe2; }
 </dialog>
 <?php endif; ?>
 
+<?php if ($tracker): ?>
+<dialog class="check-dialog" id="checkDialog" aria-labelledby="checkTitle">
+  <h2 id="checkTitle">Check receipt</h2>
+  <div class="cols">
+    <a class="pic" id="checkLink" target="_blank" rel="noopener"><img id="checkImg" alt="The receipt the guest uploaded. Opens full size."></a>
+    <div>
+      <dl>
+        <div><dt>Ref. no. on the picture</dt><dd id="ckRef"></dd></div>
+        <div><dt>Ref. no. the guest typed</dt><dd id="ckGuest"></dd></div>
+        <div><dt>Amount on the picture</dt><dd id="ckAmount"></dd></div>
+        <div><dt>Date on the picture</dt><dd id="ckDate"></dd></div>
+      </dl>
+      <div class="real">
+        <p><b>Now find it in your GCash app.</b> A picture can be edited. The payment is real only if your own GCash history shows this number and <span id="ckFee"></span>.</p>
+        <div class="field"><label for="ckInput">Ref. no. you see in GCash</label><input class="input" id="ckInput" autocomplete="off" maxlength="40"></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot">
+    <button type="button" class="btn primary" id="ckSave">Save ref. no.</button>
+    <button type="button" class="btn ghost close" onclick="checkDialog.close()">Close</button>
+  </div>
+</dialog>
+<?php endif; ?>
+
 <?php include __DIR__ . '/partials/admin_bottom.php'; ?>
+<?php if ($tracker): ?><script src="assets/receipt.js?v=<?= filemtime(__DIR__ . '/assets/receipt.js') ?>"></script><?php endif; ?>
 <script>
 // Same default rates as functions.php
 const RATES = { daily: <?= RATE_DAILY ?>, weekly: <?= RATE_WEEKLY ?>, monthly: <?= RATE_MONTHLY ?> };
@@ -303,6 +344,66 @@ function checkRef(id) {
   row.querySelector('.ref-guest').hidden = text !== 'Does not match';
   row.classList.add('is-dirty');
 }
+
+/* ---------- check a receipt: what the picture says against the booking ---------- */
+const checkDialog = document.getElementById('checkDialog');
+let checkId = 0;
+function openReceipt(e, id) {
+  if (e.ctrlKey || e.metaKey || e.shiftKey) return true;   // open the file in a new tab as usual
+  const link = e.currentTarget, row = rowOf(id), refInput = row.querySelector('.ref-input');
+  const guest = refInput.dataset.guest, fee = parseFloat(row.dataset.reservation) || 0;
+  const $ = (x) => document.getElementById(x);
+  // text, then a pill: 'pos' | 'neg' | 'warn'
+  const put = (el, text, cls, word) => {
+    $(el).textContent = text;
+    if (word) { const p = document.createElement('span'); p.className = 'pill ' + cls; p.textContent = word; $(el).append(p); }
+  };
+  checkId = id;
+  $('checkTitle').textContent = 'Check receipt: ' + link.dataset.name;
+  $('checkLink').href = link.href;
+  $('checkImg').removeAttribute('src');
+  $('ckFee').textContent = peso(fee);
+  $('ckInput').value = refInput.value;
+  put('ckGuest', guest || 'None');
+  ['ckRef', 'ckAmount', 'ckDate'].forEach(x => put(x, 'Reading…'));
+  checkDialog.showModal();
+
+  fetch(link.href).then(r => { if (!r.ok) throw new Error('file ' + r.status); return r.blob(); }).then(blob => {
+    if (checkId !== id) return null;
+    const url = URL.createObjectURL(blob);
+    $('checkImg').onload = () => URL.revokeObjectURL(url);
+    $('checkImg').src = url;
+    return DDReceipt.read(blob);
+  }).then(found => {
+    if (!found || checkId !== id) return;
+    const others = (REFS['r' + found.ref] || 0) - (found.ref && (found.ref === guest || found.ref === cleanRef(refInput.defaultValue)) ? 1 : 0);
+    if (!found.ref) put('ckRef', found.isReceipt ? 'Could not read it' : 'None found', found.isReceipt ? 'warn' : 'neg', found.isReceipt ? 'Look at the picture' : 'May not be a receipt');
+    else if (others > 0) put('ckRef', found.ref, 'neg', 'Already used');
+    else put('ckRef', found.ref, guest === found.ref ? 'pos' : 'warn', guest === found.ref ? 'Same as the guest typed' : guest ? 'Not what the guest typed' : 'Guest typed none');
+
+    const top = Math.max(...found.amounts);
+    if (!found.amounts.length) put('ckAmount', 'Could not read it', 'warn', 'Look at the picture');
+    else if (found.amounts.includes(fee)) put('ckAmount', peso(fee), 'pos', 'Same as the reservation fee');
+    else put('ckAmount', peso(top), top < fee ? 'neg' : 'warn', 'Booking says ' + peso(fee));
+
+    const days = found.date ? Math.round((new Date(link.dataset.booked) - new Date(found.date)) / 86400000) : NaN;   // paid this many days before booking
+    if (isNaN(days)) put('ckDate', 'Could not read it', 'warn', 'Look at the picture');
+    else put('ckDate', new Date(found.date + 'T00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+      days < -1 || days > 7 ? 'neg' : days > 1 ? 'warn' : 'pos', days < -1 ? 'After the booking' : days > 1 ? days + ' days before the booking' : 'Around the booking day');
+  }).catch(err => {
+    console.warn('Receipt check:', err);
+    if (checkId === id) ['ckRef', 'ckAmount', 'ckDate'].forEach(x => put(x, 'Could not read it', 'warn', 'Look at the picture'));
+  });
+  return false;
+}
+checkDialog?.addEventListener('close', () => { checkId = 0; });
+document.getElementById('ckSave')?.addEventListener('click', () => {
+  const id = checkId, input = rowOf(id).querySelector('.ref-input');
+  input.value = document.getElementById('ckInput').value;
+  checkRef(id);
+  checkDialog.close();
+  updateBooking(id);
+});
 
 function updateBooking(id) {
   const row = rowOf(id);
