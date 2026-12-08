@@ -8,11 +8,7 @@ $todayStr = date('Y-m-d');
 $today    = new DateTime('today');
 
 /* ---------- bookings, priced by the one formula ---------- */
-$bookings = $conn->query("SELECT * FROM bookings ORDER BY move_in ASC, id ASC")->fetch_all(MYSQLI_ASSOC);
-foreach ($bookings as &$b) {
-    $b['calc'] = calculate_booking($b['move_in'], $b['move_out'], $b['price'], $b['payment'], $b['reservation_fee']);
-}
-unset($b);
+$bookings = get_bookings($conn, 'b.move_in ASC, b.id ASC');
 
 $waiting = array_values(array_filter($bookings, fn($b) => (int)$b['payment'] === 0 && $b['move_out'] >= $todayStr));
 $waitingBalance = array_sum(array_map(fn($b) => $b['calc']['balance'], $waiting));
@@ -74,7 +70,9 @@ foreach ($sortedUnits as $u) {
         $kind = (int)$b['payment'] === 1
             ? ($b['calc']['status'] === 'OVERSTAY' ? 'over' : 'paid')
             : ((float)$b['reservation_fee'] > 0 ? 'reserved' : 'unpaid');
-        $bar = ['from' => $offset($b['move_in']), 'to' => $offset($b['move_out']), 'kind' => $kind,
+        // a guest who checked out early frees the bed from that day
+        $until = $b['stay'] === 'out' ? max($b['move_in'], min($b['move_out'], substr($b['checked_out_at'], 0, 10))) : $b['move_out'];
+        $bar = ['from' => $offset($b['move_in']), 'to' => $offset($until), 'kind' => $kind,
                 'label' => short_name($b['name']), 'note' => $b['calc']['term_text'] . ', ₱' . number_format($b['calc']['total']), 'id' => (int)$b['id']];
         $placed = false;
         foreach ($beds as $k => $list) {
@@ -98,7 +96,7 @@ $rows = array_map(fn($r) => isset($r['sub']) && $r['sub'] === '' ? array_diff_ke
 $parts = [];
 $parts[] = "<b>$freeToday of $capacity</b> beds and rooms free today";
 if ($waiting) $parts[] = '<b>' . count($waiting) . ' unpaid</b> ' . (count($waiting) === 1 ? 'booking' : 'bookings') . ', ₱' . number_format($waitingBalance) . ' to collect';
-if ($pastOut) $parts[] = '<b>' . count($pastOut) . '</b> paid ' . (count($pastOut) === 1 ? 'guest' : 'guests') . ' past move-out';
+if ($pastOut) $parts[] = '<b>' . count($pastOut) . '</b> ' . (count($pastOut) === 1 ? 'guest' : 'guests') . ' past move-out';
 $finding = implode(' · ', $parts);
 
 $page = 'dashboard';
@@ -145,7 +143,7 @@ include __DIR__ . '/partials/admin_top.php';
       <div class="kpi">
         <div class="kpi-label">Staying now</div>
         <div class="kpi-value num"><?= count($staying) ?></div>
-        <div class="delta">paid, between move-in and move-out</div>
+        <div class="delta"><?= tracker_ready($conn) ? 'checked in, not past move-out' : 'paid, between move-in and move-out' ?></div>
       </div>
       <div class="kpi">
         <div class="kpi-label">To collect</div>

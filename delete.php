@@ -4,6 +4,8 @@
  *   type=booking   booking + the guest's private ID / payment-proof files   (track_booking.php)
  *   type=unit      unit + its photo, then back to manage_units.php            (manage_units.php form)
  *   type=schedule  viewing time slot                                          (viewing_sched.php)
+ *   type=payment   one recorded payment                                       (tenant.php)
+ *   type=expense   one bill                                                   (expenses.php)
  *   type=viewing   guest's viewing request                                    (viewing_sched.php)
  * AJAX calls get "success" or an error message.
  */
@@ -27,6 +29,17 @@ switch ($type) {
         break;
     case 'viewing':
         delete_row($conn, 'viewing_requests', $id, 'Could not delete the request.');
+        break;
+    case 'payment':
+        $r = $conn->query("SELECT booking_id FROM tenant_payments WHERE id = $id");
+        $p = $r ? $r->fetch_assoc() : null;
+        delete_row($conn, 'tenant_payments', $id, 'Could not remove the payment.');
+        if ($p) {
+            sync_booking_payment($conn, (int)$p['booking_id']);
+        }
+        break;
+    case 'expense':
+        delete_row($conn, 'expenses', $id, 'Could not delete the expense.');
         break;
     default:
         http_response_code(400);
@@ -57,6 +70,9 @@ function delete_booking($conn, $id) {
     if (!$stmt->execute()) {
         error_log('delete booking: ' . $stmt->error);
         exit('Could not delete the booking.');
+    }
+    if (tracker_ready($conn)) {
+        $conn->query("DELETE FROM tenant_payments WHERE booking_id = " . (int)$id);
     }
 
     foreach (['id_upload', 'payment_proof'] as $col) {

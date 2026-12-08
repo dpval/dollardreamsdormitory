@@ -283,6 +283,10 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
             <label class="field-label" for="bProof">GCash receipt (JPG, PNG or PDF, up to 5 MB)</label>
             <input id="bProof" class="field" type="file" name="payment_proof" accept="image/jpeg,image/png,image/webp,application/pdf" required>
           </div>
+          <div class="full">
+            <label class="field-label" for="bRef">Reference no. on the receipt</label>
+            <input id="bRef" class="field" name="ref_no" autocomplete="off" placeholder="Example: 8048149371521" pattern="[A-Za-z0-9 \-]{6,40}" title="The Ref No. printed on your GCash or InstaPay receipt" required>
+          </div>
         </div>
 
         <button type="submit" class="button button--green" id="bookingSubmit">Send my reservation</button>

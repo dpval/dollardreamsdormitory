@@ -4,6 +4,9 @@
  *   type=booking   Public  - guest books a room (book.php)               -> "success" or error
  *   type=viewing   Public  - guest requests a viewing (book.php, index.php)  -> "success" or error
  *                  sends schedule (an open slot), or request_date + request_time when no slot is open
+ *   type=tenant    Admin   - add a walk-in tenant, already checked in (tracker.php)   -> "success" or error
+ *   type=payment   Admin   - record money received from a tenant (tenant.php)         -> "success" or error
+ *   type=expense   Admin   - add a bill (expenses.php)                                -> "success" or error
  *   type=schedule  Admin   - add a viewing time slot (viewing_sched.php) -> back to viewing_sched.php
  */
 include "db.php";
@@ -19,6 +22,16 @@ switch ($_POST['type'] ?? '') {
         break;
     case 'viewing':
         save_viewing($conn);
+        break;
+    case 'tenant':
+    case 'payment':
+    case 'expense':
+        require_once "auth.php";
+        require_admin_api();
+        if (!tracker_ready($conn)) {
+            exit('Please set up the tracker first.');
+        }
+        ('save_' . $_POST['type'])($conn);
         break;
     case 'schedule':
         require_once "auth.php";
@@ -40,6 +53,7 @@ function save_booking($conn) {
     $mobile = clean_mobile($_POST['mobile'] ?? '');
     $email  = trim($_POST['email'] ?? '');
     $fee    = (float)($_POST['reservation_fee'] ?? 0);
+    $ref    = clean_ref($_POST['ref_no'] ?? '');
     $in     = parse_date($_POST['move_in'] ?? '');
     $out    = parse_date($_POST['move_out'] ?? '');
 
@@ -54,6 +68,9 @@ function save_booking($conn) {
     }
     if ($fee < MIN_RESERVATION_FEE) {
         exit('The reservation fee must be at least ₱' . MIN_RESERVATION_FEE . '.');
+    }
+    if (!$ref) {
+        exit('Please enter the reference number on your GCash or InstaPay receipt.');
     }
     if (!$in || !$out) {
         exit('Please choose your move-in and move-out dates.');
@@ -114,6 +131,12 @@ function save_booking($conn) {
         $types .= "s";
         $params[] = $payPath;
     }
+    if (tracker_ready($conn)) {
+        $cols  .= ", ref_guest";
+        $marks .= ",?";
+        $types .= "s";
+        $params[] = $ref;
+    }
 
     $stmt = $conn->prepare("INSERT INTO bookings ($cols, created_at) VALUES ($marks, NOW())");
     $stmt->bind_param($types, ...$params);
@@ -143,6 +166,7 @@ function save_booking($conn) {
         <p><strong>Room Type:</strong> " . e($unit['room_type']) . "</p>
         <p><strong>Description:</strong> " . e($unit['description']) . "</p>
         <p><strong>Reservation Fee:</strong> &#8369;" . number_format($fee, 2) . "</p>
+        <p><strong>Reference No. (typed by the guest):</strong> " . e($ref) . "</p>
         <p><strong>Move-In Date:</strong> " . e($moveIn) . "</p>
         <p><strong>Move-Out Date:</strong> " . e($moveOut) . "</p>
         <p><strong>Total Term:</strong> " . e($calc['term_text']) . "</p>
@@ -277,4 +301,142 @@ function save_schedule($conn) {
     }
     $back('ok', ($added === 1 ? '1 slot added.' : "$added slots added.")
         . ($skipped ? " $skipped skipped, already open at that time." : ''));
+}
+
+/* =====================================================================
+   TENANT TRACKER (admin)
+   ===================================================================== */
+
+/* A walk-in: a booking made by the admin, with no files or reservation fee, checked in at once. */
+function save_tenant($conn) {
+    $name   = trim($_POST['name'] ?? '');
+    $mobile = clean_mobile($_POST['mobile'] ?? '');
+    $unitId = (int)($_POST['unit_id'] ?? 0);
+    $price  = max(0, (float)($_POST['price'] ?? 0));
+    $in     = parse_date($_POST['move_in'] ?? '');
+    $out    = parse_date($_POST['move_out'] ?? '');
+
+    if ($name === '' || mb_strlen($name) > 100) {
+        exit('Please enter the full name.');
+    }
+    if (!$mobile) {
+        exit('Please enter a valid mobile number (e.g. 09171234567).');
+    }
+    if (!$in || !$out || $out < $in) {
+        exit('Please choose a move-in date, and a move-out date on or after it.');
+    }
+    if ($in > new DateTime('today')) {
+        exit('A walk-in moves in today or earlier. For a later date, use the booking page.');
+    }
+    $unit = get_unit_availability($conn)[$unitId] ?? null;
+    if (!$unit) {
+        exit('Please choose a unit.');
+    }
+    if ($unit['available'] < 1) {
+        exit('That unit is full.');
+    }
+
+    $moveIn  = $in->format('Y-m-d');
+    $moveOut = $out->format('Y-m-d');
+    $calc = calculate_booking($moveIn, $moveOut, $price, 0, 0, 0, 'in');
+    $stmt = $conn->prepare("
+        INSERT INTO bookings (unit_id, unit_name, room_type, description, name, mobile, email, id_upload, move_in, move_out,
+                              term, reservation_fee, price, payment, total, balance, status, checked_in_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?, ?, 0, ?, 0, ?, ?, 'PENDING', NOW(), NOW())
+    ");
+    $stmt->bind_param('isssssssiddd', $unitId, $unit['unit_name'], $unit['room_type'], $unit['description'], $name, $mobile,
+        $moveIn, $moveOut, $calc['days'], $calc['rate'], $calc['total'], $calc['balance']);
+    if (!$stmt->execute()) {
+        error_log('save tenant: ' . $stmt->error);
+        exit('Could not add the tenant. Please try again.');
+    }
+    echo 'success';
+}
+
+function save_payment($conn) {
+    $id     = (int)($_POST['id'] ?? 0);
+    $amount = round((float)($_POST['amount'] ?? 0), 2);
+    $paidOn = parse_date($_POST['paid_on'] ?? '');
+    $method = $_POST['method'] ?? '';
+    $typed  = trim($_POST['ref_no'] ?? '');
+    $ref    = $typed === '' ? null : clean_ref($typed);
+
+    $b = get_booking($conn, $id);
+    if (!$b) {
+        exit('Tenant not found.');
+    }
+    $balance = $b['calc']['balance'];
+    if ($balance <= 0) {
+        exit('This stay is already fully paid.');
+    }
+    if ($amount <= 0) {
+        exit('Please enter the amount received.');
+    }
+    if ($amount > $balance + 0.005) {
+        exit('That is more than the balance of ' . peso($balance) . '. If the guest is staying longer, change the move-out date in Bookings first.');
+    }
+    if (!$paidOn || $paidOn > new DateTime('today')) {
+        exit('Please enter the date it was paid (today or earlier).');
+    }
+    if (!in_array($method, PAYMENT_METHODS, true)) {
+        exit('Please choose how it was paid.');
+    }
+    if ($typed !== '' && !$ref) {
+        exit('The reference number does not look right. Use letters and numbers only.');
+    }
+    if ($method === 'GCash' && !$ref) {
+        exit('Please enter the GCash reference number.');
+    }
+    if ($ref) {
+        $other = ref_used_by($conn, $ref, $id);
+        if ($other !== '') {
+            exit("Reference number $ref is already used for $other.");
+        }
+        $dup = $conn->prepare("SELECT id FROM tenant_payments WHERE booking_id = ? AND ref_no = ?");
+        $dup->bind_param('is', $id, $ref);
+        $dup->execute();
+        if ($dup->get_result()->num_rows > 0 || in_array($ref, [$b['ref_guest'], $b['ref_admin']], true)) {
+            exit("Reference number $ref is already recorded for this tenant.");
+        }
+    }
+
+    if (!add_payment($conn, $id, $amount, $paidOn->format('Y-m-d'), $method, $ref)) {
+        exit('Could not save the payment. Please try again.');
+    }
+    sync_booking_payment($conn, $id);
+    echo 'success';
+}
+
+function save_expense($conn) {
+    $category = $_POST['category'] ?? '';
+    $unit     = trim($_POST['unit_name'] ?? '') ?: null;
+    $amount   = round((float)($_POST['amount'] ?? 0), 2);
+    $due      = parse_date($_POST['due_date'] ?? '');
+    $repeats  = $_POST['repeats'] ?? '';
+    $notes    = trim($_POST['notes'] ?? '') ?: null;
+
+    if (!in_array($category, EXPENSE_CATEGORIES, true)) {
+        exit('Please choose a category.');
+    }
+    if ($amount <= 0) {
+        exit('Please enter the amount.');
+    }
+    if (!$due) {
+        exit('Please enter the due date.');
+    }
+    if (!is_string($repeats) || !isset(EXPENSE_REPEATS[$repeats])) {
+        exit('Please choose how often it repeats.');
+    }
+    if (mb_strlen((string)$notes) > 255 || mb_strlen((string)$unit) > 100) {
+        exit('The note is too long.');
+    }
+
+    $dueStr = $due->format('Y-m-d');
+    $stmt = $conn->prepare("INSERT INTO expenses (category, unit_name, amount, due_date, repeats, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, NOW())");
+    $stmt->bind_param('ssdsss', $category, $unit, $amount, $dueStr, $repeats, $notes);
+    if (!$stmt->execute()) {
+        error_log('save expense: ' . $stmt->error);
+        exit('Could not save the expense. Please try again.');
+    }
+    echo 'success';
 }

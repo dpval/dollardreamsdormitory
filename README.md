@@ -11,6 +11,8 @@ Booking website for Dollar Dreams Dormitory (PHP + MySQL, hosted on InfinityFree
 | `signin.php` | Admin | Login |
 | `dashboard.php` | Admin | Today: free beds, who is in which bed (timeline), payments to collect, viewing requests, revenue |
 | `track_booking.php` | Admin | Bookings by status, edit dates/rate/payment, view guest ID / payment proof |
+| `tracker.php`, `tenant.php`, `receipt.php` | Admin | Tenants: check in and out, payment schedule, payments received, printable receipts, history |
+| `expenses.php` | Admin | Bills, one time or repeating |
 | `manage_units.php`, `unit_form.php` | Admin | List, add, edit and delete units |
 | `viewing_sched.php` | Admin | Viewing time slots (8 AM to 2 PM by default, once or repeating) and guests' viewing requests, which you confirm. With no open slot, guests ask for their own date. Hours are set in `functions.php` (`VIEWING_FROM`, `VIEWING_TO`) |
 
@@ -19,12 +21,13 @@ Booking website for Dollar Dreams Dormitory (PHP + MySQL, hosted on InfinityFree
 | File | Who | `type` values |
 |---|---|---|
 | `load.php` | Public | `units`, `schedule` (GET, returns JSON for `book.php`) |
-| `save.php` | Public / Admin | `booking`, `viewing` (public), `schedule` (admin) |
-| `update.php` | Admin | `booking`, `viewing` (request status) |
-| `delete.php` | Admin | `booking`, `unit`, `schedule`, `viewing` |
+| `save.php` | Public / Admin | `booking`, `viewing` (public), `schedule`, `tenant`, `payment`, `expense` (admin) |
+| `update.php` | Admin | `booking`, `viewing` (request status), `stay`, `remarks`, `expense`, `setup` |
+| `delete.php` | Admin | `booking`, `unit`, `schedule`, `viewing`, `payment`, `expense` |
 | `view_file.php` | Admin | Opens a guest's ID or payment proof |
 
 Shared code: `db.php` (connection), `auth.php` (login + CSRF), `functions.php` (pricing, availability, uploads, email).
+`tracker_functions.php` holds the tenant tracker. Its tables are created by the "Set up the tracker" button on the Tenants page.
 Prices are set in `functions.php` (`RATE_DAILY`, `RATE_WEEKLY`, `RATE_MONTHLY`); the landing page, booking form
 and admin screens all read them from there.
 

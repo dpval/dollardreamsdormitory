@@ -14,4 +14,8 @@ return [
     'resend_api_key' => 're_YOUR_KEY',
     'mail_from'      => 'Dollar Dreams Dormitory <onboarding@resend.dev>',
     'notify_emails'  => ['you@example.com'],
+
+    // Texts to guests (Bookings -> Send), through semaphore.co. Empty key = you send them from your own phone.
+    'sms_api_key' => '',
+    'sms_sender'  => '',   // your approved sender name, or empty
 ];

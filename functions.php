@@ -6,6 +6,8 @@
  * so the booking page, booking tracker and dashboard always agree.
  */
 
+require_once __DIR__ . '/tracker_functions.php';
+
 date_default_timezone_set('Asia/Manila');   // book.php loads this file without db.php
 
 /* Default rates when a booking has no custom price (price = 0). */
@@ -49,8 +51,10 @@ function viewing_times() {
 /*
  * The one pricing formula for the whole site.
  * $price = 0 means "use the default rate for this length of stay".
+ * $paidSoFar = payments received besides the reservation fee.
+ * $stay = 'none' | 'in' | 'out' from the tenant tracker, or null before it is set up (then only dates decide the status).
  */
-function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee) {
+function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee, $paidSoFar = 0, $stay = null) {
     $in  = parse_date($moveIn)  ?: new DateTime('today');
     $out = parse_date($moveOut) ?: clone $in;
 
@@ -78,8 +82,14 @@ function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee)
 
     // Status
     $today = new DateTime('today');
-    if (!$paid) {
+    if ($stay === 'out') {
+        $status = 'OUT';
+    } elseif ($stay === 'in') {
+        $status = $today <= $out ? 'IN' : 'OVERSTAY';
+    } elseif (!$paid) {
         $status = 'PENDING';
+    } elseif ($stay === 'none') {
+        $status = $today <= $out ? 'UPCOMING' : 'OUT';
     } elseif ($today < $in) {
         $status = 'UPCOMING';
     } elseif ($today <= $out) {
@@ -96,7 +106,7 @@ function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee)
         'rate'      => $rate,
         'term_text' => $termText,
         'total'     => $total,
-        'balance'   => $paid ? 0.0 : max(0, round($total - (float)$reservationFee, 2)),
+        'balance'   => $paid ? 0.0 : max(0, round($total - (float)$reservationFee - (float)$paidSoFar, 2)),
         'status'    => $status,
     ];
 }
@@ -114,18 +124,21 @@ function unit_capacity($roomType, $description) {
  * Availability of every unit TODAY. Only bookings that haven't ended yet count:
  *   paid booking            -> takes a bed/room
  *   unpaid with reservation -> holds a bed/room (reserved)
+ * With the tenant tracker: a checked-in guest takes the bed until check-out, paid or not, and check-out frees it.
  * Returns [unit_id => row + is_bedspace, capacity, booked, reserved, available, status].
  */
 function get_unit_availability($conn) {
     $today = date('Y-m-d');
     $taken = [];
 
+    $isIn  = tracker_ready($conn) ? 'checked_in_at IS NOT NULL' : 'FALSE';
+    $isOut = tracker_ready($conn) ? 'checked_out_at IS NOT NULL' : 'FALSE';
     $stmt = $conn->prepare("
         SELECT unit_id,
-               SUM(payment = 1) AS paid,
-               SUM(payment = 0 AND reservation_fee > 0) AS reserved
+               SUM(payment = 1 OR $isIn) AS paid,
+               SUM(payment = 0 AND reservation_fee > 0 AND NOT ($isIn)) AS reserved
         FROM bookings
-        WHERE move_out >= ?
+        WHERE (move_out >= ? OR $isIn) AND NOT ($isOut)
         GROUP BY unit_id
     ");
     $stmt->bind_param('s', $today);
