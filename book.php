@@ -67,6 +67,9 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
 .book-btn { margin-top: auto; }
 .unit__foot { margin-top: 1.5rem; }
 .unit__foot .button { width: 100%; }
+.unit__beds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.unit__beds .button { flex-direction: column; gap: 0.15rem; padding: 0.75rem 0.5rem; height: auto; line-height: 1.2; text-align: center; }
+.unit__beds small { font-size: var(--step-small); font-weight: 500; }
 
 /* ---------- dialogs: the booking sheet and the viewing slip ---------- */
 .overlay { display: none; }
@@ -85,6 +88,20 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
 .close-btn:active { transform: scale(0.9); }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 .form-grid .full { grid-column: 1 / -1; }
+.picked-room { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1.5rem; align-items: center; margin-top: 1.25rem; }
+.picked-room > img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.picked-room .picked { margin-top: 0; }
+.beds { margin: 1.25rem 0 0; padding: 0; border: 0; min-width: 0; }
+.beds[hidden] { display: none; }
+.beds legend { font-weight: 500; font-size: var(--step-small); margin-bottom: 0.35rem; }
+.beds__row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.beds label { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1rem; background: var(--paper-2); cursor: pointer; }
+.beds label:has(:checked) { outline: 3px solid var(--paper-ink); outline-offset: -3px; }
+.beds label:has(:focus-visible) { outline: 3px solid var(--paper-ink); outline-offset: 2px; }
+.beds label:has(:disabled) { opacity: 0.55; cursor: not-allowed; }
+.beds input { width: 1.2rem; height: 1.2rem; flex: none; accent-color: var(--paper-ink); }
+.beds b, .beds small { display: block; }
+.beds small { font-size: var(--step-small); }
 .picked { display: grid; grid-template-columns: repeat(2, auto); justify-content: start; gap: 0 2rem; margin-top: 1.25rem; }
 .picked .field-label { margin-top: 0; }
 .unit__desc { margin-top: 0.75rem; }
@@ -112,6 +129,7 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
   .intro { grid-template-columns: minmax(0, 1fr); }
   .filters__count { margin-left: 0; width: 100%; }
   .form-grid, .picked { grid-template-columns: 1fr; }
+  .picked-room { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
   .pay { grid-template-columns: 7rem 1fr; }
   .foot { grid-template-columns: 1fr; }
 }
@@ -233,10 +251,21 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
         <input type="hidden" name="type" value="booking">
         <input type="hidden" name="unit_id" id="unit_id">
 
+        <div class="picked-room">
+        <img id="book_image" alt="The room you are reserving" width="800" height="600">
         <div class="picked">
           <div><label class="field-label" for="book_type">Room</label><input name="book_type" id="book_type" class="field" readonly></div>
           <div><label class="field-label" for="description">Details</label><input name="description" id="description" class="field" readonly></div>
         </div>
+        </div>
+
+        <fieldset class="beds" id="bedChoice" hidden disabled>
+          <legend>Which bed?</legend>
+          <div class="beds__row">
+            <?php foreach (['Upper', 'Lower'] as $level): ?><label><input type="radio" name="bed" value="<?= $level ?>" required><span><b><?= $level ?> bed</b><small data-left="<?= $level ?>"></small></span></label>
+            <?php endforeach; ?>
+          </div>
+        </fieldset>
 
         <div class="form-grid">
           <div class="full">
@@ -368,7 +397,10 @@ function freeText(r) {
   if (r.is_bedspace) return r.available > 0 ? `${r.available} of ${r.capacity} beds available` : (r.status === "reserved" ? "All beds reserved" : "All beds booked");
   return r.available > 0 ? "Available" : (r.status === "reserved" ? "Reserved" : "Booked");
 }
+let ROOMS = {};
+const bedLeft = (n) => n > 0 ? n + " available" : "Taken";
 function renderRooms(rooms) {
+  ROOMS = Object.fromEntries(rooms.map(r => [r.id, r]));
   // available rooms first, then by type, so the page leads with what can be booked
   rooms.sort((a, b) => (b.available > 0) - (a.available > 0) || a.room_type.localeCompare(b.room_type));
   const html = rooms.map(r => {
@@ -384,9 +416,9 @@ function renderRooms(rooms) {
         <div class="status-badges"><span class="${full ? "badge-booked" : "badge-avail"}">${freeText(r)}</span></div>
         <p class="unit__desc">${esc(r.description)}</p>
         <div class="unit__foot">
-          <button class="button button--green book-btn" type="button" onclick="openBook(this)"
-                  data-id="${r.id}" data-type="${esc(r.room_type)}" data-description="${esc(r.description)}"
-                  ${full ? "disabled" : ""}>${full ? (r.status === "reserved" ? "Reserved" : "Booked") : "Reserve this room"}</button>
+          ${r.beds && !full
+            ? `<div class="unit__beds">${["Upper", "Lower"].map(b => `<button class="button button--green" type="button" onclick="openBook(${r.id}, '${b}')" ${r.beds[b] < 1 ? "disabled" : ""}>${b} bed <small>${bedLeft(r.beds[b])}</small></button>`).join("")}</div>`
+            : `<button class="button button--green book-btn" type="button" onclick="openBook(${r.id})" ${full ? "disabled" : ""}>${full ? (r.status === "reserved" ? "Reserved" : "Booked") : "Reserve this room"}</button>`}
         </div>
       </div>
     </article>`;
@@ -425,10 +457,20 @@ document.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("clic
 setFilter(new URLSearchParams(location.search).get("show") || "all");
 
 /* ================= BOOKING DIALOG ================= */
-function openBook(btn) {
-  document.getElementById("book_type").value = btn.dataset.type;
-  document.getElementById("description").value = btn.dataset.description;
-  document.getElementById("unit_id").value = btn.dataset.id;
+function openBook(id, bed) {
+  const r = ROOMS[id], img = document.getElementById("book_image"), choice = document.getElementById("bedChoice");
+  document.getElementById("book_type").value = r.room_type;
+  document.getElementById("description").value = r.description;
+  document.getElementById("unit_id").value = r.id;
+  img.hidden = !r.image;
+  if (r.image) img.src = r.image;
+  choice.hidden = choice.disabled = !r.beds;
+  choice.querySelectorAll("input").forEach(i => {
+    const n = r.beds ? r.beds[i.value] : 0;
+    i.disabled = n < 1;
+    i.checked = i.value === bed;
+    choice.querySelector(`[data-left="${i.value}"]`).textContent = bedLeft(n);
+  });
   updateStay();
   openSheet("bookingModal");
 }
@@ -441,8 +483,8 @@ function updateStay() {
   const t = document.getElementById("total_days");
   if (inD.value) outD.min = inD.value;
   if (inD.value && outD.value) {
-    const days = Math.round((new Date(outD.value) - new Date(inD.value)) / 86400000) + 1;
-    t.value = days > 0 ? days + " day(s)" : "Move-out must be after move-in";
+    const days = Math.round((new Date(outD.value) - new Date(inD.value)) / 86400000);   // the move-out day is not counted
+    t.value = days >= 0 ? Math.max(1, days) + " day(s)" : "Move-out must be after move-in";
   } else {
     t.value = "";
   }

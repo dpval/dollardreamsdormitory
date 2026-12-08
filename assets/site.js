@@ -21,7 +21,7 @@ window.DD = window.DD || {};
   }, 2500));
 })();
 
-// Same pricing as functions.php calculate_booking(): days are counted inclusive of move-in and move-out.
+// Same pricing as functions.php calculate_booking(): the move-out day is not counted.
 DD.price = function (days, rates) {
   if (days >= 30) return { tier: 'monthly', total: Math.floor(days / 30) * rates.monthly + (days % 30) * (rates.monthly / 30), term: Math.floor(days / 30) + ' mo ' + (days % 30) + ' day(s)' };
   if (days >= 7)  return { tier: 'weekly',  total: Math.floor(days / 7) * rates.weekly + (days % 7) * rates.daily, term: Math.floor(days / 7) + ' wk ' + (days % 7) + ' day(s)' };

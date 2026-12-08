@@ -52,14 +52,17 @@ include __DIR__ . '/partials/admin_top.php';
 #mainBookingsTable td { vertical-align: middle; white-space: nowrap; padding-left: 8px; padding-right: 8px; }
 #mainBookingsTable th { padding: 0 8px; }
 #mainBookingsTable .who { font-weight: 550; }
+.room-photo { display: block; width: 88px; margin-bottom: 6px; }
+.room-photo img { display: block; width: 88px; height: 60px; }
+select.input.small.input-bed { width: 106px; margin-top: 6px; padding: 0 2px 0 4px; }
 .cell-dates { display: grid; gap: 6px; justify-items: start; }
 .cell-dates .input { width: 132px; }
 .cell-dates + .sub { margin-top: 4px; }
-.input-price { width: 92px; text-align: right; }
+.input-price { width: 80px; text-align: right; }
 .rate-label { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-small); text-align: right; }
-.paymentStatus { width: 104px; }
+.paymentStatus { width: 92px; padding-left: 8px; }
 .files a { display: block; text-decoration: underline; text-underline-offset: 3px; }
-.files .ref-input { width: 148px; margin-top: 6px; }
+.files .ref-input { width: 138px; margin-top: 6px; }
 .ref-result { margin-top: 4px; }
 .ref-guest { display: block; color: var(--muted); font-size: var(--fs-small); }
 .files [hidden] { display: none; }
@@ -126,11 +129,20 @@ tr.booking-row:target td, tr.booking-row.is-target td { background: #e6efe2; }
     $id = (int)$b['id'];
     [$pillClass, $pillText] = $statusPill[$calc['status']];
 ?>
-  <tr class="booking-row" id="booking-<?= $id ?>" data-id="<?= $id ?>" data-term="<?= $calc['days'] ?>" data-status="<?= strtolower($calc['status']) ?>"
-      data-search="<?= e(strtolower($b['name'] . ' ' . $b['mobile'] . ' ' . $b['unit_name'] . ' ' . $b['room_type'] . ' ' . ($b['ref_guest'] ?? '') . ' ' . ($b['ref_admin'] ?? ''))) ?>"
+  <tr class="booking-row" id="booking-<?= $id ?>" data-id="<?= $id ?>" data-term="<?= $calc['days'] ?>" data-days="<?= $calc['days'] ?>" data-status="<?= strtolower($calc['status']) ?>"
+      data-search="<?= e(strtolower($b['name'] . ' ' . $b['mobile'] . ' ' . $b['unit_name'] . ' ' . room_label($b) . ' ' . ($b['ref_guest'] ?? '') . ' ' . ($b['ref_admin'] ?? ''))) ?>"
       data-reservation="<?= (float)$b['reservation_fee'] ?>" data-paid="<?= (float)$b['paid_so_far'] ?>" data-unpaid="<?= (int)$b['payment'] === 0 ? 1 : 0 ?>" data-user-edited="false">
     <td><?php if ($tracker): ?><a class="who" href="tenant.php?id=<?= $id ?>"><?= e($b['name']) ?></a><?php else: ?><span class="who"><?= e($b['name']) ?></span><?php endif; ?><a class="sub" href="tel:<?= e($b['mobile']) ?>"><?= e($b['mobile']) ?></a></td>
-    <td title="<?= e($b['description']) ?>"><?= e($b['unit_name']) ?><span class="sub"><?= e($b['room_type']) ?></span></td>
+    <td title="<?= e($b['description']) ?>">
+      <?php if ($b['unit_image']): ?><a class="room-photo" href="<?= e($b['unit_image']) ?>" target="_blank" rel="noopener"><img class="thumb" src="<?= e($b['unit_image']) ?>" alt="Open the photo of this room" loading="lazy"></a><?php endif; ?>
+      <?= e($b['unit_name']) ?><span class="sub"><?= e($b['room_type']) ?></span>
+      <?php if (bed_levels($b['room_type'], $b['description'])): ?>
+        <select class="input small input-bed" onchange="rowOf(<?= $id ?>).classList.add('is-dirty')" aria-label="Bed">
+          <option value="">Bed not set</option>
+          <?php foreach (['Upper', 'Lower'] as $level): ?><option value="<?= $level ?>"<?= $b['bed'] === $level ? ' selected' : '' ?>><?= $level ?> bed</option><?php endforeach; ?>
+        </select>
+      <?php endif; ?>
+    </td>
     <td>
       <div class="cell-dates">
         <input type="date" class="input small input-move-in" value="<?= $calc['move_in'] ?>" onchange="onDateChange(<?= $id ?>)" aria-label="Move in">
@@ -249,14 +261,16 @@ function onDateChange(id) { rowOf(id).dataset.userEdited = "false"; recalculateR
 function onPriceManualEdit(id) { rowOf(id).dataset.userEdited = "true"; recalculateRow(id); }
 function recalculateRow(id) {
   const row = rowOf(id);
-  const moveIn = row.querySelector('.input-move-in').value;
-  const moveOut = row.querySelector('.input-move-out').value;
+  const inEl = row.querySelector('.input-move-in'), outEl = row.querySelector('.input-move-out');
+  const moveIn = inEl.value, moveOut = outEl.value;
   const priceInput = row.querySelector('.input-price');
   const payment = parseInt(row.querySelector('.paymentStatus').value) || 0;
   const reservation = parseFloat(row.dataset.reservation) || 0;
 
+  // the move-out day is not charged; unchanged dates keep the days already agreed (same as update.php)
   let days = 1;
-  if (moveIn && moveOut) days = Math.max(1, Math.round((new Date(moveOut) - new Date(moveIn)) / 86400000) + 1);
+  if (moveIn === inEl.defaultValue && moveOut === outEl.defaultValue) days = parseInt(row.dataset.days);
+  else if (moveIn && moveOut) days = Math.max(1, Math.round((new Date(moveOut) - new Date(moveIn)) / 86400000));
   const tier = days >= 30 ? "monthly" : (days >= 7 ? "weekly" : "daily");
   if (row.dataset.userEdited !== "true") priceInput.value = RATES[tier].toFixed(2);
   const rate = parseFloat(priceInput.value) || RATES[tier];
@@ -297,7 +311,9 @@ function updateBooking(id) {
       && !confirm('Reference number: ' + refBad.textContent.toLowerCase() + '. Mark this booking as paid anyway?')) return;
   const btn = row.querySelector('.btn.primary');
   btn.disabled = true; btn.textContent = 'Saving…';
+  const bed = row.querySelector('.input-bed');
   post("update.php", {
+    ...(bed && { bed: bed.value }),
     type: "booking",
     id: id,
     move_in: row.querySelector('.input-move-in').value,

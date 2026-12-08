@@ -6,7 +6,7 @@ include "db.php";
 
 $id = (int)($_GET['id'] ?? 0);
 if (!tracker_ready($conn)) {
-    header('Location: tracker.php');
+    header('Location: tenants.php');
     exit;
 }
 $b = get_booking($conn, $id);
@@ -20,7 +20,7 @@ $navCounts = admin_counts($conn);
 include __DIR__ . '/partials/admin_top.php';
 
 if (!$b) {
-    echo '<div class="title-row"><h1>Tenant not found</h1></div><p><a class="card-link" href="tracker.php">Back to Tenants</a></p>';
+    echo '<div class="title-row"><h1>Tenant not found</h1></div><p><a class="card-link" href="tenants.php">Back to Tenants</a></p>';
     include __DIR__ . '/partials/admin_bottom.php';
     exit('</body></html>');
 }
@@ -54,17 +54,18 @@ td { vertical-align: middle; }
 .pay .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .notes { display: grid; gap: 12px; }
 .notes textarea { min-height: 96px; padding: 10px 12px; height: auto; resize: vertical; }
+.room-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; margin-bottom: 16px; }
 .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; }
 .facts dt { color: var(--muted); }
 .facts a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 1100px) { .split { grid-template-columns: minmax(0, 1fr); } }
 </style>
 
-<a class="back" href="tracker.php">← Tenants</a>
+<a class="back" href="tenants.php">← Tenants</a>
 <div class="title-row">
   <div>
     <h1><?= e($b['name']) ?><span class="pill <?= $stayPill[0] ?>"><?= $stayPill[1] ?></span></h1>
-    <p class="finding"><?= e($b['unit_name']) ?> · <?= e($b['room_type']) ?> · <a href="tel:<?= e($b['mobile']) ?>"><?= e($b['mobile']) ?></a></p>
+    <p class="finding"><?= e($b['unit_name']) ?> · <?= e(room_label($b)) ?> · <a href="tel:<?= e($b['mobile']) ?>"><?= e($b['mobile']) ?></a></p>
   </div>
   <div class="actions">
     <?php if ($b['stay'] === 'none'): ?>
@@ -159,14 +160,17 @@ td { vertical-align: middle; }
 
     <h2>Stay</h2>
     <div class="panel">
+      <?php if ($b['unit_image']): ?><a class="room-photo" href="<?= e($b['unit_image']) ?>" target="_blank" rel="noopener"><img src="<?= e($b['unit_image']) ?>" alt="The reserved room" loading="lazy"></a><?php endif; ?>
       <dl class="facts">
+        <dt>Room</dt><dd><?= e($b['unit_name'] . ' · ' . $b['description']) ?></dd>
+        <?php if (bed_levels($b['room_type'], $b['description'])): ?><dt>Bed</dt><dd><?= $b['bed'] ? e($b['bed']) . ' bed' : 'Not set' ?></dd><?php endif; ?>
         <dt>Move in</dt><dd><?= date('j M Y', strtotime($calc['move_in'])) ?></dd>
         <dt>Move out</dt><dd><?= date('j M Y', strtotime($calc['move_out'])) ?></dd>
         <dt>Length</dt><dd><?= e($calc['term_text']) ?></dd>
         <?php if ($b['checked_in_at']): ?><dt>Checked in</dt><dd><?= date('j M Y', strtotime($b['checked_in_at'])) ?></dd><?php endif; ?>
         <?php if ($b['checked_out_at']): ?><dt>Checked out</dt><dd><?= date('j M Y', strtotime($b['checked_out_at'])) ?></dd><?php endif; ?>
         <?php if ($b['email']): ?><dt>Email</dt><dd><?= e($b['email']) ?></dd><?php endif; ?>
-        <dt>Change</dt><dd><a href="track_booking.php#booking-<?= $id ?>">Dates, rate or extend</a></dd>
+        <dt>Change</dt><dd><a href="track_booking.php#booking-<?= $id ?>">Dates, rate, bed or extend</a></dd>
         <?php if ($b['id_upload']): ?><dt>ID</dt><dd><a href="view_file.php?id=<?= $id ?>&amp;type=id" target="_blank" rel="noopener">Open</a></dd><?php endif; ?>
       </dl>
     </div>

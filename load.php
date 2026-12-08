@@ -38,6 +38,7 @@ function load_rooms($conn) {
             'booked'      => $u['booked'],
             'reserved'    => $u['reserved'],
             'available'   => $u['available'],
+            'beds'        => $u['beds'] ?: null,     // {Upper: open, Lower: open} for bunk rooms
         ];
     }
     return $rooms;

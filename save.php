@@ -4,7 +4,7 @@
  *   type=booking   Public  - guest books a room (book.php)               -> "success" or error
  *   type=viewing   Public  - guest requests a viewing (book.php, index.php)  -> "success" or error
  *                  sends schedule (an open slot), or request_date + request_time when no slot is open
- *   type=tenant    Admin   - add a walk-in tenant, already checked in (tracker.php)   -> "success" or error
+ *   type=tenant    Admin   - add a walk-in tenant, already checked in (tenants.php)   -> "success" or error
  *   type=payment   Admin   - record money received from a tenant (tenant.php)         -> "success" or error
  *   type=expense   Admin   - add a bill (expenses.php)                                -> "success" or error
  *   type=schedule  Admin   - add a viewing time slot (viewing_sched.php) -> back to viewing_sched.php
@@ -91,6 +91,14 @@ function save_booking($conn) {
     if ($unit['available'] < 1) {
         exit('Sorry, this room was just taken. Please reload the page and choose another.');
     }
+    $bed = $_POST['bed'] ?? '';
+    if (!$unit['beds']) {
+        $bed = null;
+    } elseif (!is_string($bed) || !isset($unit['beds'][$bed])) {
+        exit('Please choose the upper or lower bed.');
+    } elseif ($unit['beds'][$bed] < 1) {
+        exit('Sorry, the ' . strtolower($bed) . ' bed was just taken. Please reload the page and choose another.');
+    }
 
     /* ---------- Files: checked first, so a rejected booking leaves nothing behind ---------- */
     $idExt  = check_upload('id_upload', 'Government ID', ['jpg', 'png', 'webp', 'pdf'], 5);
@@ -137,6 +145,12 @@ function save_booking($conn) {
         $types .= "s";
         $params[] = $ref;
     }
+    if ($bed) {
+        $cols  .= ", bed";
+        $marks .= ",?";
+        $types .= "s";
+        $params[] = $bed;
+    }
 
     $stmt = $conn->prepare("INSERT INTO bookings ($cols, created_at) VALUES ($marks, NOW())");
     $stmt->bind_param($types, ...$params);
@@ -157,6 +171,11 @@ function save_booking($conn) {
         ];
     }
 
+    $photo = __DIR__ . '/' . $unit['image'];
+    if ($unit['image'] && is_file($photo)) {
+        $attachments[] = ['filename' => 'Room-Photo.' . pathinfo($photo, PATHINFO_EXTENSION), 'content' => base64_encode(file_get_contents($photo))];
+    }
+
     send_notification_email('New Booking & Reservation Request Received', "
         <h2>New Room Reservation Details</h2>
         <p><strong>Full Name:</strong> " . e($name) . "</p>
@@ -164,6 +183,7 @@ function save_booking($conn) {
         <p><strong>Email:</strong> " . e($email) . "</p>
         <p><strong>Unit Name:</strong> " . e($unit['unit_name']) . "</p>
         <p><strong>Room Type:</strong> " . e($unit['room_type']) . "</p>
+        <p><strong>Bed:</strong> " . ($bed ? "$bed bed" : 'Whole room') . "</p>
         <p><strong>Description:</strong> " . e($unit['description']) . "</p>
         <p><strong>Reservation Fee:</strong> &#8369;" . number_format($fee, 2) . "</p>
         <p><strong>Reference No. (typed by the guest):</strong> " . e($ref) . "</p>
@@ -171,7 +191,7 @@ function save_booking($conn) {
         <p><strong>Move-Out Date:</strong> " . e($moveOut) . "</p>
         <p><strong>Total Term:</strong> " . e($calc['term_text']) . "</p>
         <p><strong>Estimated Total:</strong> &#8369;" . number_format($calc['total'], 2) . "</p>
-        <p><em>Government ID and payment proof are attached.</em></p>
+        <p><em>Government ID, payment proof and the room photo are attached.</em></p>
     ", $attachments);
 
     echo 'success';
@@ -335,6 +355,14 @@ function save_tenant($conn) {
     if ($unit['available'] < 1) {
         exit('That unit is full.');
     }
+    $bed = $_POST['bed'] ?? '';
+    if (!$unit['beds']) {
+        $bed = null;
+    } elseif (!is_string($bed) || !isset($unit['beds'][$bed])) {
+        exit('Please choose the upper or lower bed.');
+    } elseif ($unit['beds'][$bed] < 1) {
+        exit('The ' . strtolower($bed) . ' bed in that unit is taken.');
+    }
 
     $moveIn  = $in->format('Y-m-d');
     $moveOut = $out->format('Y-m-d');
@@ -349,6 +377,9 @@ function save_tenant($conn) {
     if (!$stmt->execute()) {
         error_log('save tenant: ' . $stmt->error);
         exit('Could not add the tenant. Please try again.');
+    }
+    if ($bed) {
+        $conn->query("UPDATE bookings SET bed = '$bed' WHERE id = " . (int)$stmt->insert_id);   // Upper or Lower, checked above
     }
     echo 'success';
 }

@@ -103,7 +103,8 @@ function tracker_setup($conn) {
 
     // Bookings already marked Paid get their payment in the list, so old sales are not missing
     foreach ($conn->query("SELECT * FROM bookings WHERE payment = 1")->fetch_all(MYSQLI_ASSOC) as $b) {
-        $calc = calculate_booking($b['move_in'], $b['move_out'], $b['price'], 1, $b['reservation_fee']);
+        [$price, $days] = booking_terms($b);
+        $calc = calculate_booking($b['move_in'], $b['move_out'], $price, 1, $b['reservation_fee'], 0, null, $days);
         $rest = round($calc['total'] - (float)$b['reservation_fee'], 2);
         if ($rest > 0) {
             $paidOn = parse_date(substr((string)$b['created_at'], 0, 10));
@@ -115,17 +116,21 @@ function tracker_setup($conn) {
 
 /* ---------- bookings with their money ---------- */
 
-/* Bookings plus paid_so_far (payments received, without the reservation fee), stay and calc. */
+/* Bookings plus unit_image, bed, paid_so_far (payments received, without the reservation fee), stay and calc. */
 function get_bookings($conn, $orderBy = 'b.id DESC', $id = null) {
     $ready = tracker_ready($conn);
     $sum   = $ready ? '(SELECT COALESCE(SUM(p.amount), 0) FROM tenant_payments p WHERE p.booking_id = b.id)' : '0';
     $where = $id === null ? '' : 'WHERE b.id = ' . (int)$id;
-    $rows  = $conn->query("SELECT b.*, $sum AS paid_so_far FROM bookings b $where ORDER BY $orderBy")->fetch_all(MYSQLI_ASSOC);
+    bookings_has_bed($conn);
+    $rows  = $conn->query("SELECT b.*, u.image AS unit_image, $sum AS paid_so_far FROM bookings b LEFT JOIN units u ON u.id = b.unit_id
+                           $where ORDER BY $orderBy")->fetch_all(MYSQLI_ASSOC);
     foreach ($rows as $i => $b) {
+        $rows[$i]['bed'] = $b['bed'] ?? null;
         $stay = $ready ? stay_state($b) : null;
         $rows[$i]['stay'] = $stay;
-        $rows[$i]['calc'] = calculate_booking($b['move_in'], $b['move_out'], $b['price'], $b['payment'],
-                                              $b['reservation_fee'], $b['paid_so_far'], $stay);
+        [$price, $days] = booking_terms($b);
+        $rows[$i]['calc'] = calculate_booking($b['move_in'], $b['move_out'], $price, $b['payment'],
+                                              $b['reservation_fee'], $b['paid_so_far'], $stay, $days);
     }
     return $rows;
 }
@@ -156,9 +161,10 @@ function sync_booking_payment($conn, $id) {
     if (!$b) return;
     $left = $b['calc']['total'] - (float)$b['reservation_fee'] - (float)$b['paid_so_far'];
     $paid = $left < 0.01 ? 1 : 0;
-    $calc = calculate_booking($b['move_in'], $b['move_out'], $b['price'], $paid, $b['reservation_fee'], $b['paid_so_far'], $b['stay']);
-    $stmt = $conn->prepare("UPDATE bookings SET payment = ?, total = ?, balance = ?, updated_at = NOW() WHERE id = ?");
-    $stmt->bind_param('iddi', $paid, $calc['total'], $calc['balance'], $id);
+    $balance = $paid ? 0.0 : $left;
+    // The rate and days are saved too, so the price stays the one that was paid
+    $stmt = $conn->prepare("UPDATE bookings SET payment = ?, price = ?, term = ?, total = ?, balance = ?, updated_at = NOW() WHERE id = ?");
+    $stmt->bind_param('ididdi', $paid, $b['calc']['rate'], $b['calc']['days'], $b['calc']['total'], $balance, $id);
     $stmt->execute();
 }
 
@@ -240,7 +246,7 @@ function confirm_blocked($b, $refOthers) {
 /* Plain letters only, so it stays one or two texts. No unit number and no rate: those are for the admin. */
 function confirm_message($b) {
     $first = preg_split('/\s+/', trim($b['name']))[0];
-    return "Hi $first, your Dollar Dreams reservation is confirmed. " . $b['room_type'] . ', '
+    return "Hi $first, your Dollar Dreams reservation is confirmed. " . room_label($b) . ', '
         . date('j M', strtotime($b['calc']['move_in'])) . ' to ' . date('j M Y', strtotime($b['calc']['move_out']))
         . '. Reservation fee received: PHP ' . number_format((float)$b['reservation_fee'])
         . '. Address: 1655 Taft Ave, Malate, Manila. Questions? 0993 510 3318';

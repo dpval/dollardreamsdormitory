@@ -48,17 +48,45 @@ function viewing_times() {
     return $times;
 }
 
+/* Days charged: the move-out day is not charged (9 Dec to 23 Dec = 14 days). Same-day stays count as 1. */
+function stay_days($in, $out) {
+    return $out <= $in ? 1 : $in->diff($out)->days;
+}
+
+/*
+ * [price, days] to charge for a saved booking. The move-out day used to be charged, and the saved term shows which
+ * rule a booking was priced under. Of the old ones:
+ *   paid, or agreed as exactly one month -> keeps the days it was agreed with, until its dates are changed
+ *   agreed as exactly one week           -> is now 6 days, so its weekly rate no longer applies
+ */
+function booking_terms($b) {
+    $in  = parse_date($b['move_in']);
+    $out = parse_date($b['move_out']);
+    if (!$in || !$out || $out <= $in) {
+        return [$b['price'], null];
+    }
+    $days = stay_days($in, $out);
+    if ((int)$b['term'] === $days) {
+        return [$b['price'], $days];
+    }
+    if ((int)$b['payment'] === 1 || $days === 29) {
+        return [$b['price'], $days + 1];
+    }
+    return [$days === 6 ? 0 : $b['price'], $days];
+}
+
 /*
  * The one pricing formula for the whole site.
  * $price = 0 means "use the default rate for this length of stay".
  * $paidSoFar = payments received besides the reservation fee.
  * $stay = 'none' | 'in' | 'out' from the tenant tracker, or null before it is set up (then only dates decide the status).
+ * $days = the days to charge, only for bookings priced under the old rule (see booking_terms); normally left out.
  */
-function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee, $paidSoFar = 0, $stay = null) {
+function calculate_booking($moveIn, $moveOut, $price, $payment, $reservationFee, $paidSoFar = 0, $stay = null, $days = null) {
     $in  = parse_date($moveIn)  ?: new DateTime('today');
     $out = parse_date($moveOut) ?: clone $in;
 
-    $days = ($out < $in) ? 1 : $in->diff($out)->days + 1;
+    $days = $days ?? stay_days($in, $out);
 
     if ($days >= 30) {
         $tier = 'monthly';
@@ -120,12 +148,40 @@ function unit_capacity($roomType, $description) {
     return [true, $beds];
 }
 
+/* Bunk beds: how many upper and lower beds a bedspace has (4 beds = 2 and 2, 3 = 1 and 2), or [] when there is no choice. */
+function bed_levels($roomType, $description) {
+    [$isBed, $beds] = unit_capacity($roomType, $description);
+    return $isBed && $beds > 1 ? ['Upper' => intdiv($beds, 2), 'Lower' => $beds - intdiv($beds, 2)] : [];
+}
+
+/* True when bookings can store the bed. Adds the column the first time, so there is nothing to run by hand. */
+function bookings_has_bed($conn) {
+    static $has = null;
+    if ($has === null) {
+        try {
+            $r = $conn->query("SHOW COLUMNS FROM bookings LIKE 'bed'");
+            $has = ($r && $r->num_rows > 0) || (bool)$conn->query("ALTER TABLE bookings ADD COLUMN bed VARCHAR(10) NULL");
+        } catch (mysqli_sql_exception $ex) {
+            error_log('bed column: ' . $ex->getMessage());
+            $has = false;
+        }
+    }
+    return $has;
+}
+
+/* "Bedspace Room, upper bed" */
+function room_label($b) {
+    return $b['room_type'] . (!empty($b['bed']) ? ', ' . strtolower($b['bed']) . ' bed' : '');
+}
+
 /*
  * Availability of every unit TODAY. Only bookings that haven't ended yet count:
  *   paid booking            -> takes a bed/room
  *   unpaid with reservation -> holds a bed/room (reserved)
  * With the tenant tracker: a checked-in guest takes the bed until check-out, paid or not, and check-out frees it.
- * Returns [unit_id => row + is_bedspace, capacity, booked, reserved, available, status].
+ * Returns [unit_id => row + is_bedspace, capacity, booked, reserved, available, status, beds].
+ * beds = ['Upper' => beds open, 'Lower' => beds open], or [] for rooms without a choice. Guests whose bed
+ * is not set only lower the total, so set it in Bookings to keep upper and lower right.
  */
 function get_unit_availability($conn) {
     $today = date('Y-m-d');
@@ -133,8 +189,11 @@ function get_unit_availability($conn) {
 
     $isIn  = tracker_ready($conn) ? 'checked_in_at IS NOT NULL' : 'FALSE';
     $isOut = tracker_ready($conn) ? 'checked_out_at IS NOT NULL' : 'FALSE';
+    $level = fn($name) => bookings_has_bed($conn) ? "SUM(bed = '$name' AND (payment = 1 OR reservation_fee > 0 OR $isIn))" : '0';
     $stmt = $conn->prepare("
         SELECT unit_id,
+               {$level('Upper')} AS upper_taken,
+               {$level('Lower')} AS lower_taken,
                SUM(payment = 1 OR $isIn) AS paid,
                SUM(payment = 0 AND reservation_fee > 0 AND NOT ($isIn)) AS reserved
         FROM bookings
@@ -145,7 +204,7 @@ function get_unit_availability($conn) {
     $stmt->execute();
     $res = $stmt->get_result();
     while ($r = $res->fetch_assoc()) {
-        $taken[(int)$r['unit_id']] = [(int)$r['paid'], (int)$r['reserved']];
+        $taken[(int)$r['unit_id']] = [(int)$r['paid'], (int)$r['reserved'], ['Upper' => (int)$r['upper_taken'], 'Lower' => (int)$r['lower_taken']]];
     }
     $stmt->close();
 
@@ -153,7 +212,7 @@ function get_unit_availability($conn) {
     $result = $conn->query("SELECT * FROM units ORDER BY id ASC");
     while ($u = $result->fetch_assoc()) {
         [$isBed, $capacity] = unit_capacity($u['room_type'], $u['description']);
-        [$paid, $reserved] = $taken[(int)$u['id']] ?? [0, 0];
+        [$paid, $reserved, $bedsTaken] = $taken[(int)$u['id']] ?? [0, 0, ['Upper' => 0, 'Lower' => 0]];
 
         $booked    = min($capacity, $paid);
         $reserved  = min($capacity - $booked, $reserved);
@@ -165,6 +224,12 @@ function get_unit_availability($conn) {
         $u['reserved']    = $reserved;
         $u['available']   = $available;
         $u['status']      = $available > 0 ? 'available' : ($booked >= $capacity ? 'booked' : 'reserved');
+        $u['beds']        = [];
+        if (bookings_has_bed($conn)) {
+            foreach (bed_levels($u['room_type'], $u['description']) as $name => $n) {
+                $u['beds'][$name] = min($available, max(0, $n - $bedsTaken[$name]));
+            }
+        }
         $units[(int)$u['id']] = $u;
     }
     return $units;

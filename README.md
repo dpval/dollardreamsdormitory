@@ -11,7 +11,7 @@ Booking website for Dollar Dreams Dormitory (PHP + MySQL, hosted on InfinityFree
 | `signin.php` | Admin | Login |
 | `dashboard.php` | Admin | Today: free beds, who is in which bed (timeline), payments to collect, viewing requests, revenue |
 | `track_booking.php` | Admin | Bookings by status, edit dates/rate/payment, view guest ID / payment proof |
-| `tracker.php`, `tenant.php`, `receipt.php` | Admin | Tenants: check in and out, payment schedule, payments received, printable receipts, history |
+| `tenants.php`, `tenant.php`, `receipt.php` | Admin | Tenants: check in and out, payment schedule, payments received, printable receipts, history |
 | `expenses.php` | Admin | Bills, one time or repeating |
 | `manage_units.php`, `unit_form.php` | Admin | List, add, edit and delete units |
 | `viewing_sched.php` | Admin | Viewing time slots (8 AM to 2 PM by default, once or repeating) and guests' viewing requests, which you confirm. With no open slot, guests ask for their own date. Hours are set in `functions.php` (`VIEWING_FROM`, `VIEWING_TO`) |

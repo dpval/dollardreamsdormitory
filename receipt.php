@@ -14,7 +14,7 @@ if (!$b) {
 }
 $rows = [
     'Received from' => $b['name'],
-    'Unit'          => $b['unit_name'] . ', ' . $b['room_type'],
+    'Unit'          => $b['unit_name'] . ', ' . room_label($b),
     'Stay'          => date('j M Y', strtotime($b['calc']['move_in'])) . ' to ' . date('j M Y', strtotime($b['calc']['move_out'])),
     'Paid by'       => $p['method'],
 ];

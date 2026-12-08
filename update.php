@@ -1,9 +1,9 @@
 <?php
 /*
  * Admin: update something. POST fields: type, id, csrf + the fields below.
- *   type=booking  move_in, move_out, price, payment, ref_admin  (track_booking.php)
- *   type=setup    creates the tracker's tables, once             (tracker.php, expenses.php)
- *   type=stay     action = in | undo_in | out | undo_out         (tracker.php, tenant.php)
+ *   type=booking  move_in, move_out, price, payment, ref_admin, bed  (track_booking.php)
+ *   type=setup    creates the tracker's tables, once             (tenants.php, expenses.php)
+ *   type=stay     action = in | undo_in | out | undo_out         (tenants.php, tenant.php)
  *   type=confirm  how = sms | manual, message                      (track_booking.php)
  *   type=remarks  remarks                                        (tenant.php)
  *   type=expense  paid = 1 | 0                                   (expenses.php)
@@ -72,7 +72,9 @@ function update_booking($conn, $id) {
 
     $moveIn  = $in->format('Y-m-d');
     $moveOut = $out->format('Y-m-d');
-    $price_it = fn($paid) => calculate_booking($moveIn, $moveOut, $price, $paid, $row['reservation_fee'], $row['paid_so_far'], $row['stay']);
+    // Same dates: keep the days already agreed. New dates: count them again.
+    $days = ($moveIn === $row['calc']['move_in'] && $moveOut === $row['calc']['move_out']) ? $row['calc']['days'] : null;
+    $price_it = fn($paid) => calculate_booking($moveIn, $moveOut, $price, $paid, $row['reservation_fee'], $row['paid_so_far'], $row['stay'], $days);
     $calc = $price_it($payment);
 
     /* With the tracker, Paid follows the list of payments. Choosing "Paid" records the rest as received today. */
@@ -105,6 +107,10 @@ function update_booking($conn, $id) {
         $calc['days'], $calc['total'], $calc['balance'], $status, $id);
 
     if ($stmt->execute()) {
+        $bed = $_POST['bed'] ?? null;   // only sent for bunk rooms; '' = not set
+        if (in_array($bed, ['', 'Upper', 'Lower'], true) && bookings_has_bed($conn)) {
+            $conn->query("UPDATE bookings SET bed = " . ($bed === '' ? 'NULL' : "'$bed'") . " WHERE id = $id");
+        }
         if ($tracker) {
             $upd = $conn->prepare("UPDATE bookings SET ref_admin = ? WHERE id = ?");
             $upd->bind_param('si', $ref, $id);

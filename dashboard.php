@@ -64,18 +64,27 @@ foreach ($sortedUnits as $u) {
         $lastCode = $u['unit_name'];
         $rows[] = ['group' => trim($lastCode . ' · ' . unit_floor_label($lastCode), ' ·')];
     }
-    // a bedspace gets one row per bed; bookings go to the first bed that is free on their move-in day
+    // a bedspace gets one row per bed; bookings go to the first free bed of the kind they chose, then to any free bed
     $beds = array_fill(0, $u['capacity'], []);
-    foreach ($byUnit[(int)$u['id']] ?? [] as $b) {
+    $bedNames = [];   // "Upper bed 1", "Upper bed 2", "Lower bed 1"...
+    foreach (bed_levels($u['room_type'], $u['description']) as $level => $n) {
+        for ($k = 1; $k <= $n; $k++) $bedNames[] = $level . ' bed' . ($n > 1 ? " $k" : '');
+    }
+    $guests = $byUnit[(int)$u['id']] ?? [];
+    usort($guests, fn($a, $b) => empty($a['bed']) <=> empty($b['bed']));   // guests with a chosen bed are placed first
+    foreach ($guests as $b) {
         $kind = (int)$b['payment'] === 1
             ? ($b['calc']['status'] === 'OVERSTAY' ? 'over' : 'paid')
             : ((float)$b['reservation_fee'] > 0 ? 'reserved' : 'unpaid');
         // a guest who checked out early frees the bed from that day
         $until = $b['stay'] === 'out' ? max($b['move_in'], min($b['move_out'], substr($b['checked_out_at'], 0, 10))) : $b['move_out'];
         $bar = ['from' => $offset($b['move_in']), 'to' => $offset($until), 'kind' => $kind,
-                'label' => short_name($b['name']), 'note' => $b['calc']['term_text'] . ', ₱' . number_format($b['calc']['total']), 'id' => (int)$b['id']];
+                'label' => short_name($b['name']), 'note' => ($bedNames ? ($b['bed'] ? $b['bed'] . ' bed, ' : 'bed not set, ') : '') . $b['calc']['term_text'] . ', ₱' . number_format($b['calc']['total']), 'id' => (int)$b['id']];
         $placed = false;
-        foreach ($beds as $k => $list) {
+        $order = array_keys($beds);
+        if ($b['bed'] && $bedNames) usort($order, fn($x, $y) => str_starts_with($bedNames[$y], $b['bed']) <=> str_starts_with($bedNames[$x], $b['bed']) ?: $x <=> $y);
+        foreach ($order as $k) {
+            $list = $beds[$k];
             $clash = false;
             foreach ($list as $o) if (!($bar['from'] > $o['to'] || $bar['to'] < $o['from'])) $clash = true;
             if (!$clash) { $beds[$k][] = $bar; $placed = true; break; }
@@ -84,7 +93,7 @@ foreach ($sortedUnits as $u) {
     }
     foreach ($beds as $k => $list) {
         $rows[] = [
-            'label' => $u['is_bedspace'] ? 'Bed ' . ($k + 1) : $u['room_type'],
+            'label' => $bedNames[$k] ?? ($u['is_bedspace'] ? 'Bed ' . ($k + 1) : $u['room_type']),
             'sub'   => $u['is_bedspace'] ? ($k === 0 ? $u['room_type'] . ', ' . $u['capacity'] . ' beds' : '') : $u['description'],
             'bars'  => $list,
         ];
@@ -193,7 +202,7 @@ include __DIR__ . '/partials/admin_top.php';
             <a class="row" href="track_booking.php?tab=pending#booking-<?= (int)$b['id'] ?>">
               <div>
                 <span class="who"><?= e($b['name']) ?></span>
-                <span class="what"><?= e($b['unit_name']) ?> · moves in <?= date('j M', strtotime($b['move_in'])) ?><?= (float)$b['reservation_fee'] > 0 ? ' · ₱' . number_format($b['reservation_fee']) . ' reserved' : '' ?></span>
+                <span class="what"><?= e($b['unit_name']) ?><?= $b['bed'] ? ' · ' . e($b['bed']) . ' bed' : '' ?> · moves in <?= date('j M', strtotime($b['move_in'])) ?><?= (float)$b['reservation_fee'] > 0 ? ' · ₱' . number_format($b['reservation_fee']) . ' reserved' : '' ?></span>
               </div>
               <span class="amount">₱<?= number_format($b['calc']['balance']) ?></span>
             </a>

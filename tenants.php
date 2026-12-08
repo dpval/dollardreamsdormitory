@@ -62,6 +62,8 @@ include __DIR__ . '/partials/admin_top.php';
 .who { font-weight: 550; }
 #tenantsTable td { vertical-align: middle; }
 #tenantsTable .nowrap { white-space: nowrap; }
+.room { display: flex; align-items: center; gap: 12px; }
+.walkin [hidden] { display: none; }
 .actions { display: flex; gap: 6px; justify-content: flex-end; }
 .walkin { margin-bottom: 20px; }
 .walkin summary { width: max-content; list-style: none; }
@@ -100,8 +102,10 @@ include __DIR__ . '/partials/admin_top.php';
     <div class="field"><label for="tUnit">Unit</label>
       <select class="input" id="tUnit" name="unit_id" required>
         <option value=""><?= $open ? 'Choose a unit' : 'Every unit is full' ?></option>
-        <?php foreach ($open as $u): ?><option value="<?= (int)$u['id'] ?>"><?= e($u['unit_name'] . ' · ' . $u['room_type']) ?> (<?= $u['available'] ?> available)</option><?php endforeach; ?>
+        <?php foreach ($open as $u): ?><option value="<?= (int)$u['id'] ?>" data-beds="<?= e(json_encode($u['beds'] ?: null)) ?>"><?= e($u['unit_name'] . ' · ' . $u['room_type'] . ' · ' . $u['description']) ?> (<?= $u['available'] ?> available)</option><?php endforeach; ?>
       </select></div>
+    <div class="field" id="tBedField" hidden><label for="tBed">Bed</label>
+      <select class="input" id="tBed" name="bed" required disabled><option value="">Choose a bed</option><option value="Upper">Upper bed</option><option value="Lower">Lower bed</option></select></div>
     <div class="field"><label for="tIn">Move in</label><input class="input" id="tIn" name="move_in" type="date" value="<?= $today ?>" max="<?= $today ?>" required></div>
     <div class="field"><label for="tOut">Move out</label><input class="input" id="tOut" name="move_out" type="date" required></div>
     <div class="field"><label for="tRate">Rate (₱, optional)</label><input class="input" id="tRate" name="price" type="number" min="0" step="0.01" placeholder="Default rate"></div>
@@ -127,7 +131,8 @@ include __DIR__ . '/partials/admin_top.php';
 <?php foreach ($lists[$tab] as $b): $id = (int)$b['id']; $calc = $b['calc']; $owes = $calc['balance'] > 0; ?>
   <tr>
     <td><a class="who" href="tenant.php?id=<?= $id ?>"><?= e($b['name']) ?></a><a class="sub" href="tel:<?= e($b['mobile']) ?>"><?= e($b['mobile']) ?></a></td>
-    <td><?= e($b['unit_name']) ?><span class="sub"><?= e($b['room_type']) ?></span></td>
+    <td><div class="room"><?php if ($b['unit_image']): ?><a href="<?= e($b['unit_image']) ?>" target="_blank" rel="noopener"><img class="thumb" src="<?= e($b['unit_image']) ?>" alt="Open the photo of this room" width="64" height="48" loading="lazy"></a><?php endif; ?>
+      <div><?= e($b['unit_name']) ?><span class="sub"><?= e(room_label($b)) ?></span></div></div></td>
     <td class="nowrap"><?= date('j M', strtotime($calc['move_in'])) ?> to <?= date('j M Y', strtotime($calc['move_out'])) ?>
       <span class="sub"><?= $calc['status'] === 'OVERSTAY' ? '<span class="pill neg">Past move-out</span>' : e($calc['term_text']) ?></span></td>
     <?php if ($tab === 'staying'): ?>
@@ -162,5 +167,14 @@ include __DIR__ . '/partials/admin_top.php';
 </div>
 
 <?php include __DIR__ . '/partials/admin_bottom.php'; ?>
+<script>
+// Walk-in: bunk rooms ask for the upper or lower bed; a taken one can't be chosen
+document.getElementById('tUnit').addEventListener('change', (e) => {
+  const beds = JSON.parse(e.target.selectedOptions[0].dataset.beds || 'null'), sel = document.getElementById('tBed');
+  document.getElementById('tBedField').hidden = sel.disabled = !beds;
+  sel.value = '';
+  for (const o of sel.options) if (o.value) { o.disabled = !!beds && beds[o.value] < 1; o.textContent = o.value + ' bed' + (o.disabled ? ' (taken)' : ''); }
+});
+</script>
 </body>
 </html>
