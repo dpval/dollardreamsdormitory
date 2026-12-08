@@ -26,6 +26,9 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
 .slip h2 { font-size: 2rem; line-height: 1; }
 .slip p { margin-top: 0.5rem; }
 .slip select { margin-top: 1rem; cursor: pointer; }
+.slip .button { margin-top: 1rem; }
+.slip [hidden], #viewingForm [hidden] { display: none; }
+#askDate { margin: 0; padding: 0; border: 0; min-width: 0; }
 
 /* ---------- filters ---------- */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: clamp(3rem, 6vw, 5rem); }
@@ -139,11 +142,12 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
       <div class="stripe" aria-hidden="true"><?php for ($i = 0; $i < 30; $i++) echo '<span></span>'; ?></div>
       <div class="slip__body">
         <h2>See it first</h2>
-        <p>Pick a time to visit the unit. We contact you to confirm it.</p>
+        <p id="slipText">Pick a time to visit the unit. We contact you to confirm it.</p>
         <label class="sr-only" for="scheduleTop">Viewing slot</label>
         <select id="scheduleTop" class="field">
           <option value="">Loading viewing slots…</option>
         </select>
+        <button type="button" class="button button--green" id="askBtn" onclick="openSheet('viewingModal')" hidden>Request a date</button>
       </div>
     </div>
   </section>
@@ -180,8 +184,23 @@ require_once __DIR__ . '/functions.php';   // rates only, no database needed to 
       <h3 id="viewingTitle">Book a viewing</h3>
       <form id="viewingForm">
         <input type="hidden" name="type" value="viewing">
-        <label class="field-label" for="selectedSchedule">Your slot</label>
-        <input id="selectedSchedule" class="field" name="schedule" readonly required>
+        <div id="pickedSlot">
+          <label class="field-label" for="selectedSchedule">Your slot</label>
+          <input id="selectedSchedule" class="field" name="schedule" readonly required>
+        </div>
+        <!-- used instead of a slot when none is open -->
+        <fieldset id="askDate" hidden disabled>
+          <div class="form-grid">
+            <div>
+              <label class="field-label" for="vDate">Date</label>
+              <input id="vDate" class="field" type="date" name="request_date" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" max="<?= date('Y-m-d', strtotime('+' . VIEWING_MAX_DAYS . ' days')) ?>" required>
+            </div>
+            <div>
+              <label class="field-label" for="vTime">Time</label>
+              <select id="vTime" class="field" name="request_time" required><option value="">Choose a time</option><?php foreach (viewing_times() as $v => $t): ?><option value="<?= $v ?>"><?= $t ?></option><?php endforeach; ?></select>
+            </div>
+          </div>
+        </fieldset>
         <div class="form-grid">
           <div>
             <label class="field-label" for="vName">Full name</label>
@@ -443,9 +462,14 @@ function loadSchedules() {
     .then(res => res.json())
     .then(data => {
       const select = document.getElementById("scheduleTop");
-      select.innerHTML = data.length
-        ? `<option value="">Choose a viewing slot</option>`
-        : `<option value="">No viewing slots open right now</option>`;
+      select.innerHTML = `<option value="">Choose a viewing slot</option>`;
+      // no open slot: the guest asks for a date instead, and the admin confirms it
+      const ask = !data.length, askDate = document.getElementById("askDate");
+      select.hidden = ask;
+      document.getElementById("askBtn").hidden = !ask;
+      document.getElementById("pickedSlot").hidden = document.getElementById("selectedSchedule").disabled = ask;
+      askDate.hidden = askDate.disabled = !ask;
+      if (ask) document.getElementById("slipText").textContent = "No viewing slots are open right now. Ask for a date and we will confirm it with you first.";
       data.forEach(s => {
         const [year, month, day] = s.date.split("-");
         const formattedDate = new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "long", day: "2-digit", year: "numeric" });

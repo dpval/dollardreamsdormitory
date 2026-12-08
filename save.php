@@ -2,7 +2,8 @@
 /*
  * Save something new. POST field "type" picks what:
  *   type=booking   Public  - guest books a room (book.php)               -> "success" or error
- *   type=viewing   Public  - guest requests a viewing (book.php)         -> "success" or error
+ *   type=viewing   Public  - guest requests a viewing (book.php, index.php)  -> "success" or error
+ *                  sends schedule (an open slot), or request_date + request_time when no slot is open
  *   type=schedule  Admin   - add a viewing time slot (viewing_sched.php) -> back to viewing_sched.php
  */
 include "db.php";
@@ -160,6 +161,20 @@ function save_viewing($conn) {
     $mobile   = clean_mobile($_POST['mobile'] ?? '');
     $schedule = trim($_POST['schedule'] ?? '');
 
+    // No open slot: the guest asked for their own date. The admin confirms it on viewing_sched.php.
+    if ($schedule === '' && isset($_POST['request_date'])) {
+        $date  = parse_date($_POST['request_date']);
+        $times = viewing_times();
+        $time  = (string)($_POST['request_time'] ?? '');
+        if (!$date || $date <= new DateTime('today') || $date > new DateTime('today +' . VIEWING_MAX_DAYS . ' days')) {
+            exit('Please choose a date from tomorrow up to ' . VIEWING_MAX_DAYS . ' days ahead.');
+        }
+        if (!isset($times[$time])) {
+            exit('Please choose a viewing time.');
+        }
+        $schedule = $date->format('l, F d, Y') . ' / ' . $times[$time] . ' (requested)';
+    }
+
     if ($name === '' || $schedule === '') {
         exit('Please fill in all fields.');
     }
@@ -196,34 +211,70 @@ function save_viewing($conn) {
    VIEWING TIME SLOT (admin form on viewing_sched.php)
    ===================================================================== */
 function save_schedule($conn) {
-    $back = function ($error = '') {
-        header('Location: viewing_sched.php' . ($error ? '?error=' . urlencode($error) : ''));
+    $back = function ($key, $message) {
+        header('Location: viewing_sched.php?' . $key . '=' . urlencode($message));
         exit();
     };
 
-    $date  = parse_date($_POST['date'] ?? '');
-    $start = $_POST['time_start'] ?? '';
-    $end   = $_POST['time_end'] ?? '';
+    $date   = parse_date($_POST['date'] ?? '');
+    $start  = $_POST['time_start'] ?? '';
+    $end    = $_POST['time_end'] ?? '';
+    $repeat = $_POST['repeat'] ?? 'once';
+    $steps  = ['once' => null, 'daily' => '+1 day', 'weekly' => '+1 week'];
 
     if (!$date || !preg_match('/^\d{2}:\d{2}$/', $start) || !preg_match('/^\d{2}:\d{2}$/', $end)) {
-        $back('Please fill in the date and both times.');
+        $back('error', 'Please fill in the date and both times.');
     }
     if ($date < new DateTime('today')) {
-        $back('The date cannot be in the past.');
+        $back('error', 'The date cannot be in the past.');
     }
     if ($end <= $start) {
-        $back('The end time must be after the start time.');
+        $back('error', 'The end time must be after the start time.');
+    }
+    if (!array_key_exists($repeat, $steps)) {
+        $back('error', 'Please choose how the slot repeats.');
     }
 
-    $day     = $date->format('l');   // e.g. "Monday", taken from the date
-    $dateStr = $date->format('Y-m-d');
-
-    $stmt = $conn->prepare("INSERT INTO viewing_schedule (day, date, time_start, time_end) VALUES (?, ?, ?, ?)");
-    $stmt->bind_param('ssss', $day, $dateStr, $start, $end);
-
-    if (!$stmt->execute()) {
-        error_log('save schedule: ' . $stmt->error);
-        $back('Could not save the slot.');
+    /* ---------- The dates: one, or every day / week up to and including "until" ---------- */
+    $dates = [clone $date];
+    if ($steps[$repeat]) {
+        $until = parse_date($_POST['until'] ?? '');
+        if (!$until || $until <= $date) {
+            $back('error', 'Choose a "repeat until" date after the first date.');
+        }
+        if ($until > (clone $date)->modify('+' . VIEWING_MAX_DAYS . ' days')) {
+            $back('error', 'Slots can repeat for up to ' . VIEWING_MAX_DAYS . ' days at a time.');
+        }
+        for ($d = (clone $date)->modify($steps[$repeat]); $d <= $until; $d->modify($steps[$repeat])) {
+            $dates[] = clone $d;
+        }
     }
-    $back();
+
+    /* ---------- Save, leaving out days that already have a slot at that time ---------- */
+    $clash  = $conn->prepare("SELECT id FROM viewing_schedule WHERE date = ? AND time_start < ? AND time_end > ? LIMIT 1");
+    $insert = $conn->prepare("INSERT INTO viewing_schedule (day, date, time_start, time_end) VALUES (?, ?, ?, ?)");
+    $added = $skipped = 0;
+    foreach ($dates as $d) {
+        $day     = $d->format('l');   // e.g. "Monday", taken from the date
+        $dateStr = $d->format('Y-m-d');
+
+        $clash->bind_param('sss', $dateStr, $end, $start);
+        $clash->execute();
+        if ($clash->get_result()->num_rows > 0) {
+            $skipped++;
+            continue;
+        }
+        $insert->bind_param('ssss', $day, $dateStr, $start, $end);
+        if (!$insert->execute()) {
+            error_log('save schedule: ' . $insert->error);
+            $back('error', $added ? "Only $added of " . count($dates) . ' slots were saved. Please try again.' : 'Could not save the slot.');
+        }
+        $added++;
+    }
+
+    if ($added === 0) {
+        $back('error', 'There is already an open slot at that time.');
+    }
+    $back('ok', ($added === 1 ? '1 slot added.' : "$added slots added.")
+        . ($skipped ? " $skipped skipped, already open at that time." : ''));
 }

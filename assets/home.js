@@ -266,7 +266,11 @@ try {
     if (slotsLoaded) return; slotsLoaded = true;
     const sel = $('#visitSlot');
     fetch('load.php?type=schedule').then((r) => r.json()).then((rows) => {
-      sel.innerHTML = rows.length ? '<option value="">Choose a time</option>' : '<option value="">No viewing slots open right now</option>';
+      sel.innerHTML = '<option value="">Choose a time</option>';
+      // no open slot: the guest asks for a date instead, and the admin confirms it
+      const ask = !rows.length, askBox = $('#visitAsk');
+      $('[data-slot-field]', form).hidden = sel.disabled = ask;
+      askBox.hidden = askBox.disabled = !ask;
       rows.forEach((s) => {
         const [y, mo, d] = s.date.split('-');
         const date = new Date(y, mo - 1, d).toLocaleDateString('en-US', { month: 'long', day: '2-digit', year: 'numeric' });
@@ -299,7 +303,8 @@ try {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const fd = new FormData(form);
-    const problem = !fd.get('schedule') ? 'Please choose a viewing time.'
+    const problem = fd.has('request_date') && !fd.get('request_date') ? 'Please choose a date.'
+      : !(fd.get('schedule') || fd.get('request_time')) ? 'Please choose a viewing time.'
       : !String(fd.get('name')).trim() ? 'Please enter your full name.'
       : !/^(09\d{9}|\+639\d{9})$/.test(String(fd.get('mobile')).replace(/[\s\-()]/g, '')) ? 'Please enter a valid mobile number, e.g. 09171234567.' : '';
     if (problem) { errBox.textContent = problem; errBox.hidden = false; return; }

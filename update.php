@@ -2,7 +2,7 @@
 /*
  * Admin: update something. POST fields: type, id, csrf + the fields below.
  *   type=booking  move_in, move_out, price, payment   (track_booking.php)
- *   type=viewing  status = Pending | Done | Cancelled  (viewing_sched.php)
+ *   type=viewing  status = Pending | Confirmed | Done | Cancelled  (viewing_sched.php)
  * Replies "success" or an error message.
  */
 require_once "auth.php";
@@ -71,11 +71,18 @@ function update_booking($conn, $id) {
     }
 }
 
-/* Mark a viewing request Pending / Done / Cancelled. */
+/* Mark a viewing request Pending / Confirmed / Done / Cancelled. */
 function update_viewing_status($conn, $id) {
     $status = $_POST['status'] ?? '';
-    if (!in_array($status, ['Pending', 'Done', 'Cancelled'], true)) {
+    if (!in_array($status, ['Pending', 'Confirmed', 'Done', 'Cancelled'], true)) {
         exit('Invalid status.');
+    }
+    // An older database may only allow the first three; saving would blank the status
+    if ($status === 'Confirmed') {
+        $col = $conn->query("SHOW COLUMNS FROM viewing_requests LIKE 'status'")->fetch_assoc();
+        if (stripos($col['Type'], 'enum') === 0 && stripos($col['Type'], "'Confirmed'") === false) {
+            exit('The database needs one update first: run step 4 of setup.sql in phpMyAdmin.');
+        }
     }
 
     $stmt = $conn->prepare("UPDATE viewing_requests SET status = ? WHERE id = ?");

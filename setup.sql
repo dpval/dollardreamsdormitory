@@ -11,3 +11,6 @@ ALTER TABLE bookings ADD COLUMN payment_proof VARCHAR(255) NULL AFTER id_upload;
 UPDATE bookings
 SET id_upload = REPLACE(id_upload, 'uploads/', 'private_uploads/')
 WHERE id_upload LIKE 'uploads/%';
+
+-- 4. Let a viewing request be "Confirmed". Safe to run again on its own.
+ALTER TABLE viewing_requests MODIFY status VARCHAR(20) DEFAULT 'Pending';

@@ -325,7 +325,13 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
     </div>
     <form class="visit" id="visitForm" novalidate>
       <input type="hidden" name="type" value="viewing">
-      <label class="fld"><span>Viewing slot</span><select name="schedule" id="visitSlot" required><option value="">Loading slots…</option></select></label>
+      <label class="fld" data-slot-field><span>Viewing slot</span><select name="schedule" id="visitSlot" required><option value="">Loading slots…</option></select></label>
+      <!-- shown instead of the slot list when no slot is open -->
+      <fieldset class="visit__ask" id="visitAsk" hidden disabled>
+        <p>No viewing slots are open right now. Ask for a date and we will confirm it with you first.</p>
+        <label class="fld"><span>Date</span><input type="date" name="request_date" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" max="<?= date('Y-m-d', strtotime('+' . VIEWING_MAX_DAYS . ' days')) ?>" required></label>
+        <label class="fld"><span>Time</span><select name="request_time" required><option value="">Choose a time</option><?php foreach (viewing_times() as $v => $t): ?><option value="<?= $v ?>"><?= $t ?></option><?php endforeach; ?></select></label>
+      </fieldset>
       <label class="fld"><span>Full name</span><input name="name" autocomplete="name" placeholder="Juan Dela Cruz" required></label>
       <label class="fld"><span>Mobile number</span><input name="mobile" type="tel" inputmode="tel" autocomplete="tel" placeholder="09171234567" pattern="(09|\+639)[0-9]{9}" required></label>
       <p class="visit__err" role="alert" hidden></p>

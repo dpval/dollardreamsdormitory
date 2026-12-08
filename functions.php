@@ -6,12 +6,19 @@
  * so the booking page, booking tracker and dashboard always agree.
  */
 
+date_default_timezone_set('Asia/Manila');   // book.php loads this file without db.php
+
 /* Default rates when a booking has no custom price (price = 0). */
 const RATE_DAILY   = 350.00;   // per day,   1-6 days
 const RATE_WEEKLY  = 2400.00;  // per week,  7-29 days (extra days charged at RATE_DAILY)
 const RATE_MONTHLY = 6500.00;  // per month, 30+ days  (extra days pro-rated)
 
 const MIN_RESERVATION_FEE = 500;
+
+/* Viewing hours: the default slot in the admin, and the times a guest can ask for when no slot is open. */
+const VIEWING_FROM = '08:00';
+const VIEWING_TO   = '14:00';
+const VIEWING_MAX_DAYS = 90;   // how far ahead slots can repeat and guests can ask
 
 /* Escape text for HTML output. */
 function e($value) {
@@ -28,6 +35,15 @@ function clean_mobile($mobile) {
 function parse_date($value) {
     $d = DateTime::createFromFormat('!Y-m-d', (string)$value);
     return ($d && $d->format('Y-m-d') === $value) ? $d : null;
+}
+
+/* Hourly start times within viewing hours: ['08:00' => '8:00 AM', ... '13:00' => '1:00 PM'] */
+function viewing_times() {
+    $times = [];
+    for ($t = strtotime(VIEWING_FROM); $t < strtotime(VIEWING_TO); $t += 3600) {
+        $times[date('H:i', $t)] = date('g:i A', $t);
+    }
+    return $times;
 }
 
 /*
