@@ -58,21 +58,26 @@ foreach ($slides as $key => $s) {
 }
 $ways[] = [sprintf('%02d', $n), 'Book a viewing', 'Pick a time, see the room, the kitchen and the CR before you decide.', 'book.php#viewing'];
 
-/* look inside: the photo grid under the two large cards (file, caption, alt text) */
+/* look inside: the collage carousel, five photos to a page; the first of each page gets the tall spot, and a last page of four gets two (file, caption, alt text) */
 $insidePhotos = [
-    ['inside-lounge-balcony.jpg', 'Lounge and balcony', 'Lounge with a framed dollar bill, a mirror and a door to the balcony'],
+    ['16a07-livingroom.jpg', 'Living room', 'Shared living room with a sofa, a TV and a city view'],
     ['inside-kitchen-dining.jpg', 'Kitchen and dining', 'Kitchen with a sink, stove and a dining table'],
-    ['inside-loft-stairs.jpg', 'Loft stairs', 'Stairs with a steel railing beside the kitchen'],
     ['inside-cr-glass-divider.jpg', 'CR with glass divider', 'CR with a large mirror and a shower behind a glass divider'],
-    ['inside-dining-kitchenette.jpg', 'Dining area', 'Glass dining table, framed dollar bill and a grey kitchenette'],
-    ['inside-cr-shower.jpg', 'CR with shower', 'White-tiled CR with a shower, sink and shelves'],
-    ['inside-entry-sofa.jpg', 'Sofa by the entrance', 'Brown sofa under the stairs, with a shoe rack and a plant'],
+    ['FB_IMG_1787995613242.jpg', 'The dollar wall', 'Dining area with the framed dollar bill'],
+    ['inside-loft-stairs.jpg', 'Loft stairs', 'Stairs with a steel railing beside the kitchen'],
+
+    ['inside-lounge-balcony.jpg', 'Lounge and balcony', 'Lounge with a framed dollar bill, a mirror and a door to the balcony'],
     ['inside-kitchen-grey.jpg', 'Kitchen', 'Grey kitchen with a marble-look counter, rice cooker and kettle'],
+    ['inside-cr-shower.jpg', 'CR with shower', 'White-tiled CR with a shower, sink and shelves'],
+    ['inside-dining-kitchenette.jpg', 'Dining area', 'Glass dining table, framed dollar bill and a grey kitchenette'],
+    ['inside-entry-sofa.jpg', 'Entrance sofa', 'Brown sofa under the stairs, with a shoe rack and a plant'],
+
     ['inside-wooden-stairs.jpg', 'Stairs', 'Wooden stairs beside a shelf and a vase of flowers'],
+    ['inside-cr-white-tile.jpg', 'CR', 'White-tiled CR with a toilet, sink, mirror and towel rack'],
     ['inside-cr-dark-tile.jpg', 'CR with shower', 'CR with dark wall tiles, a shower, toilet and sink'],
     ['inside-stairs-lamp.jpg', 'Upper stairs', 'Wooden stairs going down under a hanging lamp'],
-    ['inside-cr-white-tile.jpg', 'CR', 'White-tiled CR with a toilet, sink, mirror and towel rack'],
 ];
+$insidePages = array_chunk($insidePhotos, 5);
 
 $walk = [['3–5', 'min to PGH'], ['5–7', 'min to Pedro Gil LRT'], ['6–8', 'min to Robinsons Manila'], ['3–10', 'min to offices on Taft']];
 
@@ -99,7 +104,7 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500&display=swap" rel="stylesheet">
 <link rel="icon" href="image/logo.jpg">
-<link rel="stylesheet" href="assets/home.css">
+<link rel="stylesheet" href="assets/home.css?v=<?= filemtime(__DIR__ . '/assets/home.css') ?>">
 </head>
 <body>
 
@@ -131,6 +136,7 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
   <div class="hero__title"><h1 id="hero-title" class="words" data-gate><span class="sr-only">Rooms on Taft</span><span class="w" aria-hidden="true"><span>Rooms</span></span> <span class="w" aria-hidden="true"><span>on</span></span> <span class="w" aria-hidden="true"><span>Taft</span></span></h1></div>
 
   <div class="hero__foot">
+    <a class="pill hero__book" href="book.php#units" data-inview="520" data-gate-inview>Book a room now <span data-hover-arrow><?= $arrow ?></span></a>
     <div class="hero__cards">
       <div class="slider" data-inview="650" data-gate-inview>
         <div class="slider__stage">
@@ -205,23 +211,26 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
 <section class="inside" id="inside" aria-labelledby="inside-title">
   <div class="inside__grid">
     <div class="inside__intro">
-      <img class="inside__icon" src="image/16a07-kitchen.jpg" alt="Shared kitchen" width="128" height="128" loading="lazy" data-inview="0" data-from="scale">
       <?= lines('h2', 'inside-title', ['Look inside', 'the units'], 'h2') ?>
       <p class="fade-words" data-words>Shared living rooms, kitchens and CRs in high-rise units along Taft Avenue. Book a viewing and walk through before you decide.</p>
     </div>
-    <div class="inside__cards">
-      <figure class="tile" data-inview="0"><div class="tile__img" data-hover-scale><img src="image/FB_IMG_1787995613242.jpg" alt="Dining area with the framed dollar bill" width="600" height="800" loading="lazy"></div>
-        <figcaption class="cap"><b>The dollar wall</b><span>Shared dining, with the framed dollar on the wall.</span></figcaption></figure>
-      <figure class="tile tile--low" data-inview="140"><div class="tile__img" data-hover-scale><img src="image/16a07-livingroom.jpg" alt="Shared living room with a city view" width="600" height="800" loading="lazy"></div>
-        <figcaption class="cap cap--tint"><b>Living room</b><span>A shared sofa and TV, with the city outside the window.</span></figcaption></figure>
+    <div class="collage" role="group" aria-roledescription="carousel" aria-label="Photos of the units" data-inview="0">
+      <div class="collage__track" tabindex="0" aria-label="Unit photos, scroll sideways">
+        <?php foreach ($insidePages as $page): ?>
+          <ul class="collage__page<?= count($page) === 4 ? ' collage__page--four' : '' ?>">
+            <?php foreach ($page as [$file, $cap, $alt]): ?>
+              <li><figure data-hover-scale><img src="image/<?= e($file) ?>" alt="<?= e($alt) ?>" width="600" height="800" loading="lazy"><figcaption><?= e($cap) ?></figcaption></figure></li>
+            <?php endforeach; ?>
+          </ul>
+        <?php endforeach; ?>
+      </div>
+      <div class="collage__ctrl">
+        <button class="arrowbtn" type="button" data-collage-step="-1" aria-label="Previous photos"><svg class="ico flip" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <div class="dots" data-dots="collage"><?php foreach ($insidePages as $i => $page): ?><button type="button" aria-label="Show photo page <?= $i + 1 ?>"<?= $i === 0 ? ' aria-current="true"' : '' ?>><span></span></button><?php endforeach; ?></div>
+        <button class="arrowbtn solid" type="button" data-collage-step="1" aria-label="Next photos"><?= $arrow ?></button>
+      </div>
     </div>
   </div>
-  <ul class="inside__more">
-    <?php foreach ($insidePhotos as $i => [$file, $cap, $alt]): ?>
-      <li><figure class="tile" data-inview="<?= ($i % 4) * 90 ?>"><div class="tile__img" data-hover-scale><img src="image/<?= e($file) ?>" alt="<?= e($alt) ?>" width="600" height="800" loading="lazy"></div>
-        <figcaption class="cap"><b><?= e($cap) ?></b></figcaption></figure></li>
-    <?php endforeach; ?>
-  </ul>
 </section>
 
 <!-- 5. LOCATION: the walking-route map and the minutes from the door -->
@@ -333,6 +342,6 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
 </div>
 
 <script type="importmap">{ "imports": { "lenis": "https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.mjs" } }</script>
-<script type="module" src="assets/home.js"></script>
+<script type="module" src="assets/home.js?v=<?= filemtime(__DIR__ . '/assets/home.js') ?>"></script>
 </body>
 </html>

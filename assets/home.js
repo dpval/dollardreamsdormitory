@@ -220,6 +220,21 @@ try {
     dots.forEach((d, k) => d.addEventListener('click', () => go(k)));
   })();
 
+  /* ---------- photo collage: the browser does the swiping; arrows and dots scroll to a page ---------- */
+  (() => {
+    const track = $('.collage__track'), pages = $$('.collage__page'), dots = $$('[data-dots="collage"] button');
+    if (!track || pages.length < 2) return;
+    const left = (n) => pages[n].offsetLeft - pages[0].offsetLeft;
+    const current = () => pages.reduce((best, _, n) => (Math.abs(left(n) - track.scrollLeft) < Math.abs(left(best) - track.scrollLeft) ? n : best), 0);
+    const go = (n) => track.scrollTo({ left: left((n + pages.length) % pages.length), behavior: reduced ? 'auto' : 'smooth' });
+    track.addEventListener('scroll', () => {
+      const i = current();
+      dots.forEach((d, k) => (k === i ? d.setAttribute('aria-current', 'true') : d.removeAttribute('aria-current')));
+    }, { passive: true });
+    $$('[data-collage-step]').forEach((b) => b.addEventListener('click', () => go(current() + +b.dataset.collageStep)));
+    dots.forEach((d, k) => d.addEventListener('click', () => go(k)));
+  })();
+
   /* ---------- menu overlay ---------- */
   const menu = $('#menu'), burger = $('[data-open-menu]');
   let menuOpen = false;
