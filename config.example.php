@@ -10,10 +10,18 @@ return [
     'db_pass' => 'YOUR_DATABASE_PASSWORD',
     'db_name' => 'if0_XXXXXXXX_dorm_tracker',
 
-    // Resend (resend.com -> API Keys)
-    'resend_api_key' => 're_YOUR_KEY',
+    // Who gets an email for every new booking and viewing request
+    'notify_emails'  => ['you@example.com', 'partner@example.com'],
+
+    // The Gmail account that sends them, with an app password (myaccount.google.com/apppasswords), not its normal password
+    'smtp_user' => 'you@gmail.com',
+    'smtp_pass' => 'YOUR_APP_PASSWORD',
+
+    // Or resend.com, used only when smtp_user is empty. Its onboarding@resend.dev address reaches only the account owner.
+    'resend_api_key' => '',
     'mail_from'      => 'Dollar Dreams Dormitory <onboarding@resend.dev>',
-    'notify_emails'  => ['you@example.com'],
+    // No domain in Resend? Each extra person makes their own free account with that address, and their key goes here.
+    'resend_keys'    => [],   // ['partner@example.com' => 're_THEIR_KEY']
 
     // Texts to guests (Bookings -> Send). Fill in A or B. Both empty = you send them by hand from your messages app.
     // A. From your own SIM: an Android phone with the app from sms-gate.app, Cloud Server on.

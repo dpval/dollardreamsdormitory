@@ -15,6 +15,7 @@ Booking website for Dollar Dreams Dormitory (PHP + MySQL, hosted on InfinityFree
 | `expenses.php` | Admin | Bills, one time or repeating |
 | `manage_units.php`, `unit_form.php` | Admin | List, add, edit and delete units |
 | `viewing_sched.php` | Admin | Viewing time slots (8 AM to 2 PM by default, once or repeating) and guests' viewing requests, which you confirm. With no open slot, guests ask for their own date. Hours are set in `functions.php` (`VIEWING_FROM`, `VIEWING_TO`) |
+| `notifications.php` | Admin | Who gets the emails for new bookings and viewing requests, and a test button. Set in `config.php` |
 
 ## Actions (no page of their own)
 
@@ -22,7 +23,7 @@ Booking website for Dollar Dreams Dormitory (PHP + MySQL, hosted on InfinityFree
 |---|---|---|
 | `load.php` | Public | `units`, `schedule` (GET, returns JSON for `book.php`) |
 | `save.php` | Public / Admin | `booking`, `viewing` (public), `schedule`, `tenant`, `payment`, `expense` (admin) |
-| `update.php` | Admin | `booking`, `viewing` (request status), `stay`, `remarks`, `expense`, `setup` |
+| `update.php` | Admin | `booking`, `viewing` (request status), `stay`, `remarks`, `expense`, `setup`, `confirm`, `test_email` |
 | `delete.php` | Admin | `booking`, `unit`, `schedule`, `viewing`, `payment`, `expense` |
 | `view_file.php` | Admin | Opens a guest's ID or payment proof |
 

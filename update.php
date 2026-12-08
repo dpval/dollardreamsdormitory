@@ -7,6 +7,7 @@
  *   type=confirm  how = sms | manual, message                      (track_booking.php)
  *   type=remarks  remarks                                        (tenant.php)
  *   type=expense  paid = 1 | 0                                   (expenses.php)
+ *   type=test_email  sends a test to notify_emails               (notifications.php)
  *   type=viewing  status = Pending | Confirmed | Done | Cancelled  (viewing_sched.php)
  * Replies "success" or an error message.
  */
@@ -23,6 +24,10 @@ switch ($type) {
         break;
     case 'viewing':
         update_viewing_status($conn, $id);
+        break;
+    case 'test_email':
+        $error = send_notification_email('Test from Dollar Dreams', '<p>Notifications are working. New bookings and viewing requests will arrive like this one.</p>');
+        echo $error === '' ? 'success' : $error;
         break;
     case 'setup':
         echo tracker_setup($conn) ?: 'success';
