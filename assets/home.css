@@ -135,12 +135,12 @@ main { width: 100%; overflow-x: clip; padding: 0.5rem; }
 .tagline { max-width: 30rem; font-size: 1.75rem; font-weight: 500; line-height: 1.15; letter-spacing: -0.015em; color: rgb(255 255 255 / 0.9); }
 @media (max-width: 640px) { .tagline { font-size: 1.2rem; } }
 .hero__cards { display: flex; align-items: flex-end; gap: 1rem; }
-.slider { display: none; width: 22rem; flex-direction: column; gap: 0.75rem; }
+.slider { display: none; width: 27rem; flex-direction: column; gap: 0.75rem; }
 @media (min-width: 768px) { .slider { display: flex; } }
 .slider__stage { display: grid; }
-.slide { grid-area: 1 / 1; padding: 1rem; display: flex; gap: 1rem; align-items: center; opacity: 0; pointer-events: none; }
+.slide { grid-area: 1 / 1; padding: 1rem; display: flex; gap: 1.25rem; align-items: center; opacity: 0; pointer-events: none; }
 .slide.is-on { opacity: 1; pointer-events: auto; }
-.slide img { width: 5.5rem; height: 5.5rem; border-radius: var(--radius-xl); object-fit: cover; flex: none; }
+.slide img { width: 9rem; height: 9rem; border-radius: var(--radius-xl); object-fit: cover; flex: none; }
 .slide__txt { display: grid; gap: 0.2rem; }
 .slide__txt b { font-size: 1rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; }
 .slide__txt span { font-size: 0.875rem; text-transform: uppercase; opacity: 0.8; }
@@ -173,21 +173,22 @@ main { width: 100%; overflow-x: clip; padding: 0.5rem; }
 .ghost__row { display: flex; justify-content: space-between; }
 .gw { display: inline-block; overflow: hidden; padding-bottom: 0.12em; margin-bottom: -0.12em; }
 .gw.ink { color: var(--ink); }
-.room-card { position: relative; z-index: 10; width: 17rem; aspect-ratio: 3 / 4; margin: 2rem auto 0; border-radius: var(--radius-card); background: var(--brand); overflow: hidden; rotate: 6deg; }
+.room-card { position: relative; z-index: 10; width: 18rem; aspect-ratio: 3 / 4; margin: 2rem auto 0; border-radius: var(--radius-card); background: var(--brand); overflow: hidden; rotate: 6deg; }
 /* the photo sits in the middle of the big words, with room above and below for the badges and the arrows */
 .rooms__stage { position: relative; }
 @media (min-width: 640px) {
-  .rooms__stage { margin-top: 9rem; }
-  .rooms__stage .ghost { margin-top: 0; }
-  .room-card { position: absolute; left: 50%; top: 50%; width: 22rem; margin: 0; translate: -50% -50%; }
+  .rooms__stage { margin-top: 15rem; }
+  .rooms__stage .ghost { margin-top: 0; max-width: none; font-size: 7.5vw; } /* out to the page edges, clear of the photo */
+  .room-card { position: absolute; left: 50%; top: 50%; width: 28rem; margin: 0; translate: -50% -50%; }
 }
-@media (min-width: 640px) and (max-width: 1279px) { .room-card { width: 18rem; } }
+@media (min-width: 640px) and (max-width: 1279px) { .room-card { width: 22rem; } .rooms__stage { margin-top: 12rem; } .rooms__stage .ghost { font-size: 6.5vw; } }
 .room-card img { width: 100%; height: 100%; object-fit: cover; }
 .room-card .cap { left: 1rem; right: 1rem; bottom: 1rem; padding: 0.75rem 1rem; }
 .room-card .cap b { font-size: 1rem; }
 .room-card .cap span { font-size: 0.8rem; }
 .rooms__ctrl { position: relative; z-index: 20; margin-top: 3rem; display: flex; justify-content: space-between; align-items: center; }
-@media (min-width: 640px) { .rooms__ctrl { margin-top: 10rem; } }
+@media (min-width: 640px) { .rooms__ctrl { margin-top: 13rem; } }
+@media (min-width: 1280px) { .rooms__ctrl { margin-top: 15rem; } }
 
 /* ---------- 3. ways to stay ---------- */
 .ways { background: var(--surface); padding: 6rem 1.5rem; border-radius: var(--radius-card-lg) var(--radius-card-lg) 0 0; }
@@ -221,6 +222,12 @@ main { width: 100%; overflow-x: clip; padding: 0.5rem; }
 .tile__img { aspect-ratio: 3 / 4; border-radius: var(--radius-card); overflow: hidden; background: var(--surface); }
 .tile__img img { width: 100%; height: 100%; object-fit: cover; }
 .tile .cap { padding: 0.75rem 1rem; }
+/* the rest of the photos: 12 tiles, so every row is full at 2, 3 and 4 across */
+.inside__more { margin-top: 2.5rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+@media (min-width: 640px) { .inside__more { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.25rem; } }
+@media (min-width: 1024px) { .inside__more { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.inside__more .cap { padding: 0.5rem 0.75rem; }
+@media (max-width: 639px) { .inside__more .cap { left: 0.4rem; right: 0.4rem; bottom: 0.4rem; padding: 0.3rem 0.5rem; } .inside__more .cap b { font-size: 0.7rem; white-space: nowrap; } }
 
 /* ---------- 5. location ---------- */
 .where { background: var(--brand-deep); color: #fff; border-radius: var(--radius-card-lg); margin-top: 0.75rem; padding: 5rem 1.5rem; overflow: hidden; }

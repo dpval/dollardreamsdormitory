@@ -58,6 +58,22 @@ foreach ($slides as $key => $s) {
 }
 $ways[] = [sprintf('%02d', $n), 'Book a viewing', 'Pick a time, see the room, the kitchen and the CR before you decide.', 'book.php#viewing'];
 
+/* look inside: the photo grid under the two large cards (file, caption, alt text) */
+$insidePhotos = [
+    ['inside-lounge-balcony.jpg', 'Lounge and balcony', 'Lounge with a framed dollar bill, a mirror and a door to the balcony'],
+    ['inside-kitchen-dining.jpg', 'Kitchen and dining', 'Kitchen with a sink, stove and a dining table'],
+    ['inside-loft-stairs.jpg', 'Loft stairs', 'Stairs with a steel railing beside the kitchen'],
+    ['inside-cr-glass-divider.jpg', 'CR with glass divider', 'CR with a large mirror and a shower behind a glass divider'],
+    ['inside-dining-kitchenette.jpg', 'Dining area', 'Glass dining table, framed dollar bill and a grey kitchenette'],
+    ['inside-cr-shower.jpg', 'CR with shower', 'White-tiled CR with a shower, sink and shelves'],
+    ['inside-entry-sofa.jpg', 'Sofa by the entrance', 'Brown sofa under the stairs, with a shoe rack and a plant'],
+    ['inside-kitchen-grey.jpg', 'Kitchen', 'Grey kitchen with a marble-look counter, rice cooker and kettle'],
+    ['inside-wooden-stairs.jpg', 'Stairs', 'Wooden stairs beside a shelf and a vase of flowers'],
+    ['inside-cr-dark-tile.jpg', 'CR with shower', 'CR with dark wall tiles, a shower, toilet and sink'],
+    ['inside-stairs-lamp.jpg', 'Upper stairs', 'Wooden stairs going down under a hanging lamp'],
+    ['inside-cr-white-tile.jpg', 'CR', 'White-tiled CR with a toilet, sink, mirror and towel rack'],
+];
+
 $walk = [['3–5', 'min to PGH'], ['5–7', 'min to Pedro Gil LRT'], ['6–8', 'min to Robinsons Manila'], ['3–10', 'min to offices on Taft']];
 
 /* the real logo (image/logo.jpg), cropped to its coin */
@@ -200,6 +216,12 @@ function lines($tag, $id, array $lines, $cls = '', $extra = '') {
         <figcaption class="cap cap--tint"><b>Living room</b><span>A shared sofa and TV, with the city outside the window.</span></figcaption></figure>
     </div>
   </div>
+  <ul class="inside__more">
+    <?php foreach ($insidePhotos as $i => [$file, $cap, $alt]): ?>
+      <li><figure class="tile" data-inview="<?= ($i % 4) * 90 ?>"><div class="tile__img" data-hover-scale><img src="image/<?= e($file) ?>" alt="<?= e($alt) ?>" width="600" height="800" loading="lazy"></div>
+        <figcaption class="cap"><b><?= e($cap) ?></b></figcaption></figure></li>
+    <?php endforeach; ?>
+  </ul>
 </section>
 
 <!-- 5. LOCATION: the walking-route map and the minutes from the door -->
